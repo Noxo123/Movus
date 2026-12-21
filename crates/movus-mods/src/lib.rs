@@ -22,6 +22,7 @@ pub struct ModInstallResult {
 }
 
 pub async fn install_fabric(mc: &str, loader: &str, root: &Path) -> Result<ModInstallResult, ModError> {
+    validate_component(mc)?; validate_component(loader)?;
     let base_install = movus_installer::install_vanilla(mc, root).await.map_err(|e| ModError::Installer(e.to_string()))?;
     let client = reqwest::Client::builder().user_agent("MovusLauncher/0.2.0").build()?;
     let loader_version = if loader == "latest" {
@@ -77,6 +78,7 @@ fn maven_path(coordinate: &str) -> Result<(String, String), ModError> {
 }
 
 pub async fn install_forge(mc: &str, forge: &str, root: &Path, java: &Path) -> Result<ModInstallResult, ModError> {
+    validate_component(mc)?; validate_component(forge)?;
     let base_install = movus_installer::install_vanilla(mc, root).await.map_err(|e| ModError::Installer(e.to_string()))?;
     let version = format!("{mc}-{forge}");
     let file = format!("forge-{version}-installer.jar");
@@ -85,6 +87,7 @@ pub async fn install_forge(mc: &str, forge: &str, root: &Path, java: &Path) -> R
 }
 
 pub async fn install_neoforge(mc: &str, neo: &str, root: &Path, java: &Path) -> Result<ModInstallResult, ModError> {
+    validate_component(mc)?; validate_component(neo)?;
     let base_install = movus_installer::install_vanilla(mc, root).await.map_err(|e| ModError::Installer(e.to_string()))?;
     let file = format!("neoforge-{neo}-installer.jar");
     let url = format!("https://maven.neoforged.net/releases/net/neoforged/neoforge/{neo}/{file}");
@@ -117,4 +120,11 @@ async fn find_installed_loader(root: &Path, loader: &str, mc: &str) -> Option<St
         if name.to_lowercase().contains(&loader.to_lowercase()) && name.contains(mc) { return Some(name); }
     }
     None
+}
+
+fn validate_component(value: &str) -> Result<(), ModError> {
+    if value.is_empty() || value.len() > 80 || !value.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '+')) {
+        return Err(ModError::Installer("Identifiant de version invalide.".into()));
+    }
+    Ok(())
 }
