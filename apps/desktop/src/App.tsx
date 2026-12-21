@@ -1,19 +1,90 @@
-import { useState } from "react";
-import { Blocks, Download, Gamepad2, HardDrive, Home, Settings, ShieldCheck, UserRound, ChevronDown, Play } from "lucide-react";
-type Page="home"|"installations"|"settings";
-const nav=[{id:"home" as const,label:"Accueil",icon:Home},{id:"installations" as const,label:"Installations",icon:Blocks},{id:"settings" as const,label:"Paramètres",icon:Settings}];
-export default function App(){
- const [page,setPage]=useState<Page>("home"); const [ram,setRam]=useState(4);
- return <main className="shell"><aside className="sidebar">
-  <div className="brand"><div className="brand-mark">M</div><div><b>MOVUS</b><span>JAVA EDITION</span></div></div>
-  <div className="nav-label">MENU</div><nav>{nav.map(item=>{const Icon=item.icon;return <button key={item.id} className={`nav-item ${page===item.id?"active":""}`} onClick={()=>setPage(item.id)}><Icon size={18}/>{item.label}</button>})}</nav>
-  <div className="sidebar-bottom"><div className="account-card"><div className="avatar"><UserRound size={18}/></div><div className="account-copy"><b>Joueur</b><span>Compte non connecté</span></div><ChevronDown size={15}/></div><div className="version-tag"><ShieldCheck size={14}/> Launcher indépendant</div></div>
- </aside><section className="main"><header className="topbar"><div className="crumb">MOVUS <span>/</span> {nav.find(n=>n.id===page)?.label.toUpperCase()}</div><div className="top-status"><i/> PRÊT À CONFIGURER</div></header>
- {page==="home"&&<div className="content"><section className="hero"><div className="hero-content"><div className="eyebrow"><span/> MINECRAFT JAVA EDITION</div><h1>Votre monde.<br/><em>Vos règles.</em></h1><p>Un accès simple et rapide à vos aventures Minecraft.</p><div className="hero-actions"><button className="primary" onClick={()=>setPage("installations")}><Download size={17}/> Configurer une installation</button><button className="secondary" onClick={()=>setPage("settings")}><Settings size={17}/> Paramètres</button></div></div><div className="hero-version">MOVUS <span>0.1.0</span></div></section>
- <div className="section-heading"><div><div className="eyebrow muted">ESPACE DE JEU</div><h2>Prêt à jouer ?</h2></div><span className="subtle">Votre prochaine session commence ici.</span></div>
- <div className="launch-card"><div className="game-icon"><Gamepad2 size={26}/></div><div className="launch-info"><b>Minecraft: Java Edition</b><span>Dernière version · Installation non configurée</span></div><button className="play-button" disabled title="Le moteur Minecraft sera activé dans une prochaine étape"><Play size={17} fill="currentColor"/> Jouer</button></div>
- <div className="feature-grid"><div className="feature"><div className="feature-icon"><Download/></div><b>Téléchargements intelligents</b><p>Cache, vérification des fichiers et téléchargements parallèles.</p></div><div className="feature"><div className="feature-icon"><HardDrive/></div><b>Installations isolées</b><p>Versions et dossiers de jeu séparés par profil.</p></div><div className="feature"><div className="feature-icon"><ShieldCheck/></div><b>Authentification sûre</b><p>Connexion Microsoft via navigateur et flux OAuth sécurisé.</p></div></div></div>}
- {page==="installations"&&<div className="content narrow"><div className="eyebrow muted">GESTION DU JEU</div><h1 className="page-title">Installations</h1><p className="page-lead">Créez des profils Minecraft indépendants. Le moteur d'installation arrive dans le prochain jalon.</p><div className="panel"><label>Version Minecraft</label><select defaultValue="latest"><option value="latest">Dernière version</option><option disabled>Versions spécifiques — prochain jalon</option><option disabled>Snapshots — prochain jalon</option></select><div className="info-row"><Blocks size={18}/><div><b>Installation officielle</b><span>Les fichiers seront récupérés depuis les services officiels Minecraft.</span></div></div><button className="primary full" disabled><Download size={17}/> Installer Minecraft — prochain jalon</button></div></div>}
- {page==="settings"&&<div className="content narrow"><div className="eyebrow muted">PERSONNALISATION</div><h1 className="page-title">Paramètres</h1><p className="page-lead">Configurez les ressources allouées au jeu.</p><div className="panel"><label htmlFor="ram">Mémoire vive allouée</label><div className="ram-value">{ram} <span>Go</span></div><input id="ram" type="range" min="2" max="16" step="1" value={ram} onChange={e=>setRam(Number(e.target.value))}/><div className="range-labels"><span>2 Go</span><span>16 Go</span></div><p className="hint">Réglage visuel uniquement : la validation mémoire sera ajoutée au moteur de lancement.</p></div></div>}
- </section></main>;
+import { useEffect, useMemo, useState } from "react";
+import { Blocks, Download, Gamepad2, HardDrive, Home, Settings, ShieldCheck, UserRound, ChevronDown, Play, Plus, Trash2, Monitor, Menu, X, LogIn, UserPlus, Film, FolderOpen, AlertCircle, CheckCircle2 } from "lucide-react";
+
+type Page = "home" | "installations" | "accounts" | "settings";
+type Profile = { id: string; name: string; kind: "offline" | "microsoft"; createdAt: number };
+type Preferences = { ram: number; backgroundEnabled: boolean; reduceMotion: boolean };
+const nav = [
+  { id: "home" as const, label: "Accueil", icon: Home },
+  { id: "installations" as const, label: "Installations", icon: Blocks },
+  { id: "accounts" as const, label: "Comptes", icon: UserRound },
+  { id: "settings" as const, label: "Paramètres", icon: Settings },
+];
+const read = <T,>(key: string, fallback: T): T => {
+  try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) as T : fallback; }
+  catch { return fallback; }
+};
+export default function App() {
+  const [page, setPage] = useState<Page>("home");
+  const [mobileNav, setMobileNav] = useState(false);
+  const [profiles, setProfiles] = useState<Profile[]>(() => read("movus.profiles", []));
+  const [activeId, setActiveId] = useState<string | null>(() => read("movus.activeProfile", null));
+  const [prefs, setPrefs] = useState<Preferences>(() => read("movus.preferences", { ram: 4, backgroundEnabled: true, reduceMotion: false }));
+  const [profileName, setProfileName] = useState("");
+  const [profileError, setProfileError] = useState("");
+  const [videoAvailable, setVideoAvailable] = useState(true);
+  const [showAccountForm, setShowAccountForm] = useState(false);
+  const [officialInfo, setOfficialInfo] = useState(false);
+
+  useEffect(() => { localStorage.setItem("movus.profiles", JSON.stringify(profiles)); }, [profiles]);
+  useEffect(() => { localStorage.setItem("movus.activeProfile", JSON.stringify(activeId)); }, [activeId]);
+  useEffect(() => { localStorage.setItem("movus.preferences", JSON.stringify(prefs)); }, [prefs]);
+
+  const activeProfile = useMemo(() => profiles.find(p => p.id === activeId) ?? null, [profiles, activeId]);
+  const changePref = <K extends keyof Preferences>(key: K, value: Preferences[K]) => setPrefs(old => ({ ...old, [key]: value }));
+  function addOfflineProfile(event: React.FormEvent) {
+    event.preventDefault();
+    const name = profileName.trim();
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) { setProfileError("Le pseudo doit contenir 3 à 16 caractères : lettres, chiffres ou _."); return; }
+    if (profiles.some(p => p.name.toLowerCase() === name.toLowerCase())) { setProfileError("Ce pseudo existe déjà dans tes profils."); return; }
+    const profile: Profile = { id: crypto.randomUUID(), name, kind: "offline", createdAt: Date.now() };
+    setProfiles(old => [...old, profile]); setActiveId(profile.id); setProfileName(""); setProfileError(""); setShowAccountForm(false);
+  }
+  function removeProfile(id: string) {
+    setProfiles(old => old.filter(p => p.id !== id));
+    if (activeId === id) setActiveId(profiles.find(p => p.id !== id)?.id ?? null);
+  }
+
+  return <main className={`shell ${prefs.reduceMotion ? "reduce-motion" : ""}`}>
+    <div className="world-background" aria-hidden="true">
+      {prefs.backgroundEnabled && videoAvailable && <video className="world-video" autoPlay muted loop playsInline onError={() => setVideoAvailable(false)}><source src="/backgrounds/launcher.mp4" type="video/mp4" /></video>}
+      <div className="world-overlay" />
+      <div className="pixel-stars" />
+    </div>
+    <aside className={`sidebar ${mobileNav ? "sidebar-open" : ""}`}>
+      <div className="brand"><div className="brand-mark">M</div><div><b>MOVUS</b><span>JAVA EDITION</span></div><button className="mobile-close" onClick={() => setMobileNav(false)} aria-label="Fermer le menu"><X size={19}/></button></div>
+      <div className="nav-label">MENU</div>
+      <nav>{nav.map(item => { const Icon = item.icon; return <button key={item.id} className={`nav-item ${page === item.id ? "active" : ""}`} onClick={() => { setPage(item.id); setMobileNav(false); }}><Icon size={18}/>{item.label}</button>; })}</nav>
+      <div className="sidebar-bottom">
+        <button className="account-card" onClick={() => { setPage("accounts"); setMobileNav(false); }}>
+          <div className="avatar"><UserRound size={18}/></div><div className="account-copy"><b>{activeProfile?.name ?? "Aucun profil"}</b><span>{activeProfile ? (activeProfile.kind === "offline" ? "Profil local hors ligne" : "Compte Microsoft") : "Ajouter un compte"}</span></div><ChevronDown size={15}/>
+        </button>
+        <div className="version-tag"><ShieldCheck size={14}/> Launcher indépendant · 0.2.0</div>
+      </div>
+    </aside>
+    {mobileNav && <button className="mobile-scrim" aria-label="Fermer le menu" onClick={() => setMobileNav(false)} />}
+    <section className="main">
+      <header className="topbar"><div className="topbar-left"><button className="mobile-menu" onClick={() => setMobileNav(true)} aria-label="Ouvrir le menu"><Menu size={20}/></button><div className="crumb">MOVUS <span>/</span> {nav.find(n => n.id === page)?.label.toUpperCase()}</div></div><div className="top-status"><i/> {activeProfile ? `PROFIL : ${activeProfile.name.toUpperCase()}` : "AUCUN PROFIL ACTIF"}</div></header>
+      {page === "home" && <div className="content">
+        <section className="hero"><div className="hero-content"><div className="eyebrow"><span/> MINECRAFT JAVA EDITION</div><h1>Votre monde.<br/><em>Vos règles.</em></h1><p>Un launcher pensé pour retrouver rapidement tes mondes et tes installations.</p><div className="hero-actions"><button className="primary" onClick={() => setPage("installations")}><Download size={17}/> Mes installations</button><button className="secondary" onClick={() => setPage("accounts")}><UserRound size={17}/> Gérer mes comptes</button></div></div><div className="hero-version">MOVUS <span>0.2.0 · PREVIEW</span></div><div className="hero-cube cube-one"/><div className="hero-cube cube-two"/></section>
+        <div className="section-heading"><div><div className="eyebrow muted">ESPACE DE JEU</div><h2>Prêt à jouer ?</h2></div><span className="subtle">Ta prochaine session commence ici.</span></div>
+        <div className="launch-card"><div className="game-icon"><Gamepad2 size={26}/></div><div className="launch-info"><b>Minecraft: Java Edition</b><span>{activeProfile ? `Profil sélectionné : ${activeProfile.name}` : "Choisis un profil pour commencer"} · Moteur de jeu en développement</span></div><button className="play-button" disabled title="Le moteur d'installation et de lancement n'est pas encore implémenté"><Play size={17} fill="currentColor"/> Jouer</button></div>
+        <div className="notice"><AlertCircle size={17}/><span>Les profils locaux sont prêts pour l'interface, mais le moteur Minecraft n'est pas encore connecté. Aucun jeu ne sera lancé tant que l'installation et l'authentification ne seront pas finalisées.</span></div>
+        <div className="feature-grid"><div className="feature"><div className="feature-icon"><Download/></div><b>Téléchargements intelligents</b><p>Prévu : cache, vérification d'intégrité et téléchargements parallèles.</p></div><div className="feature"><div className="feature-icon"><HardDrive/></div><b>Installations isolées</b><p>Prévu : versions, loaders et dossiers séparés par profil.</p></div><div className="feature"><div className="feature-icon"><ShieldCheck/></div><b>Authentification sûre</b><p>Connexion Microsoft officielle sans collecte de mot de passe.</p></div></div>
+      </div>}
+      {page === "installations" && <div className="content narrow"><div className="eyebrow muted">GESTION DU JEU</div><h1 className="page-title">Installations</h1><p className="page-lead">Prépare tes environnements Minecraft indépendants.</p><div className="panel"><div className="panel-title"><Blocks size={19}/> Nouvelle installation</div><label htmlFor="mc-version">Version Minecraft</label><select id="mc-version" defaultValue="release"><option value="release">Dernière version stable (à connecter)</option><option value="snapshot" disabled>Snapshots — prochain jalon</option><option value="fabric" disabled>Fabric — prochain jalon</option><option value="forge" disabled>Forge — prochain jalon</option></select><div className="info-row"><ShieldCheck size={18}/><div><b>Fichiers officiels uniquement</b><span>Les bibliothèques et assets seront récupérés depuis les manifestes Mojang.</span></div></div><button className="primary full" disabled><Download size={17}/> Installer Minecraft · bientôt disponible</button></div><div className="panel secondary-panel"><b>Fonctionnalités prévues</b><div className="check-list"><span><CheckCircle2/> Profils Release et Snapshot</span><span><CheckCircle2/> Fabric, Forge, NeoForge et Quilt</span><span><CheckCircle2/> Réparation et vérification des fichiers</span><span><CheckCircle2/> Journaux et rapports de crash</span></div></div></div>}
+      {page === "accounts" && <div className="content narrow"><div className="eyebrow muted">IDENTITÉ DU JOUEUR</div><h1 className="page-title">Comptes & profils</h1><p className="page-lead">Gère ton compte Microsoft officiel ou crée un profil local hors ligne.</p>
+        <div className="account-choice"><div className="choice-icon official"><ShieldCheck/></div><div className="choice-copy"><b>Compte officiel Microsoft</b><span>Connexion OAuth sécurisée, Xbox et Minecraft Services.</span><small>Requiert un identifiant d'application Microsoft configuré dans le launcher.</small></div><button className="secondary" onClick={() => setOfficialInfo(v => !v)}><LogIn size={16}/> {officialInfo ? "Masquer" : "Configurer"}</button></div>
+        {officialInfo && <div className="notice"><AlertCircle size={17}/><span>La connexion Microsoft réelle n'est pas encore activée. Elle nécessite l'enregistrement de l'application Movus dans Microsoft Entra, un Client ID, le flux Authorization Code + PKCE, puis les échanges Xbox/XSTS/Minecraft. Ne saisis jamais ton mot de passe Microsoft directement dans Movus.</span></div>}
+        <div className="account-choice"><div className="choice-icon local"><UserRound/></div><div className="choice-copy"><b>Profil local hors ligne</b><span>Un pseudo local pour les sessions hors ligne autorisées.</span><small>Pas d'accès aux serveurs exigeant une authentification officielle, ni aux services de compte/skins Microsoft.</small></div><button className="primary" onClick={() => setShowAccountForm(v => !v)}><UserPlus size={16}/> Ajouter</button></div>
+        {showAccountForm && <form className="panel profile-form" onSubmit={addOfflineProfile}><label htmlFor="profile-name">Pseudo du profil</label><input id="profile-name" autoFocus maxLength={16} value={profileName} onChange={e => setProfileName(e.target.value)} placeholder="Exemple : Noxo_123"/>{profileError && <p className="form-error">{profileError}</p>}<div className="form-actions"><button type="button" className="secondary" onClick={() => {setShowAccountForm(false);setProfileError("");}}>Annuler</button><button type="submit" className="primary">Créer le profil</button></div></form>}
+        <div className="section-heading compact-heading"><div><div className="eyebrow muted">MES PROFILS</div><h2>{profiles.length} profil{profiles.length > 1 ? "s" : ""}</h2></div></div>
+        {profiles.length === 0 ? <div className="empty-state"><UserRound size={27}/><b>Aucun profil pour le moment</b><span>Crée un profil local ou connecte ton compte Microsoft quand l'authentification sera disponible.</span></div> : <div className="profile-list">{profiles.map(profile => <div className={`profile-row ${activeId === profile.id ? "selected" : ""}`} key={profile.id}><div className="avatar"><UserRound size={18}/></div><div className="profile-meta"><b>{profile.name}</b><span>{profile.kind === "offline" ? "Profil local · hors ligne" : "Compte Microsoft"}</span></div>{activeId === profile.id ? <span className="active-pill">Actif</span> : <button className="secondary small-button" onClick={() => setActiveId(profile.id)}>Sélectionner</button>}<button className="icon-button danger" aria-label={`Supprimer ${profile.name}`} onClick={() => removeProfile(profile.id)}><Trash2 size={16}/></button></div>)}</div>}
+      </div>}
+      {page === "settings" && <div className="content narrow"><div className="eyebrow muted">PERSONNALISATION</div><h1 className="page-title">Paramètres</h1><p className="page-lead">Configure l'apparence et les ressources de Movus.</p>
+        <div className="panel"><div className="panel-title"><Monitor size={19}/> Performances</div><label htmlFor="ram">Mémoire vive allouée</label><div className="ram-value">{prefs.ram} <span>Go</span></div><input id="ram" type="range" min="2" max="16" step="1" value={prefs.ram} onChange={e => changePref("ram", Number(e.target.value))}/><div className="range-labels"><span>2 Go</span><span>16 Go</span></div><p className="hint">Préférence enregistrée localement. Elle sera appliquée au moteur de lancement lorsqu'il sera intégré.</p></div>
+        <div className="panel settings-panel"><div className="panel-title"><Film size={19}/> Arrière-plan animé</div><div className="setting-row"><div><b>Activer le fond animé</b><span>Lit le fichier launcher.mp4 s'il est présent.</span></div><input type="checkbox" checked={prefs.backgroundEnabled} onChange={e => changePref("backgroundEnabled", e.target.checked)}/></div><div className="background-slot"><FolderOpen size={20}/><div><b>Emplacement du fond</b><code>apps/desktop/public/backgrounds/launcher.mp4</code><span>Ajoute ton fichier MP4 dans ce dossier GitHub. Le launcher le chargera automatiquement.</span></div></div><div className="setting-row"><div><b>Réduire les animations</b><span>Respecte les préférences de mouvement réduit.</span></div><input type="checkbox" checked={prefs.reduceMotion} onChange={e => changePref("reduceMotion", e.target.checked)}/></div></div>
+      </div>}
+    </section>
+  </main>;
 }
