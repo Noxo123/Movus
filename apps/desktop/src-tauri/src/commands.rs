@@ -70,8 +70,9 @@ pub async fn install_minecraft_version(app: AppHandle, version_id: String) -> Re
 }
 
 #[tauri::command]
-pub fn detect_java_runtime() -> Option<movus_launcher::JavaInfo> {
-    movus_launcher::detect_java()
+pub fn detect_java_runtime(app: AppHandle) -> Option<movus_launcher::JavaInfo> {
+    let root = app.path().app_data_dir().ok()?.join("runtimes");
+    movus_launcher::detect_java_in(&root).or_else(movus_launcher::detect_java)
 }
 
 #[tauri::command]
@@ -86,7 +87,13 @@ pub async fn launch_minecraft(
 ) -> Result<u32, String> {
     let root = app.path().app_data_dir().map_err(|e| e.to_string())?.join("minecraft");
     let version_dir = root.join("versions").join(&version_id);
-    let java = movus_launcher::detect_java().ok_or("Java introuvable. Installe Java correspondant à cette version de Minecraft, puis relance Movus.")?;
+    let metadata_path = version_dir.join(format!("{version_id}.json"));
+    let metadata: serde_json::Value = serde_json::from_slice(&tokio::fs::read(&metadata_path).await.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let major = metadata.pointer("/javaVersion/majorVersion").and_then(|v| v.as_u64()).unwrap_or(21) as u32;
+    let runtimes = app.path().app_data_dir().map_err(|e| e.to_string())?.join("runtimes");
+    let java = movus_launcher::detect_java_in(&runtimes.join(format!("temurin-{major}")))
+        .or_else(|| movus_launcher::detect_java().filter(|j| j.major == Some(major)))
+        .ok_or_else(|| format!("Java {major} requis. Installe le runtime depuis Paramètres > Java."))?;
     let (uuid, token) = if offline {
         let digest = format!("{:x}", md5::compute(format!("OfflinePlayer:{username}")));
         (digest, String::new())
