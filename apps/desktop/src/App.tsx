@@ -40,10 +40,14 @@ export default function App() {
   const [deviceLogin, setDeviceLogin] = useState<DeviceLogin | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
+  const [installedVersions, setInstalledVersions] = useState<string[]>(() => read("movus.installedVersions", []));
+  const [launching, setLaunching] = useState(false);
+  const [launchMessage, setLaunchMessage] = useState("");
 
   useEffect(() => { localStorage.setItem("movus.profiles", JSON.stringify(profiles)); }, [profiles]);
   useEffect(() => { localStorage.setItem("movus.activeProfile", JSON.stringify(activeId)); }, [activeId]);
   useEffect(() => { localStorage.setItem("movus.preferences", JSON.stringify(prefs)); }, [prefs]);
+  useEffect(() => { localStorage.setItem("movus.installedVersions", JSON.stringify(installedVersions)); }, [installedVersions]);
   useEffect(() => {
     invoke<VersionSummary[]>("list_minecraft_versions").then(items => {
       setVersions(items);
@@ -69,8 +73,24 @@ export default function App() {
     try {
       const result = await invoke<InstallResult>("install_minecraft_version", { versionId: selectedVersion });
       setInstallMessage("Installation " + result.version_id + " terminée : client, " + result.libraries_downloaded + " bibliothèques et " + result.assets_downloaded + " assets vérifiés.");
+      setInstalledVersions(old => old.includes(result.version_id) ? old : [...old, result.version_id]);
     } catch (e) { setInstallMessage("Échec : " + String(e)); }
     finally { setInstalling(false); }
+  }
+  async function launchSelectedVersion() {
+    if (!activeProfile || !selectedVersion || !installedVersions.includes(selectedVersion)) return;
+    setLaunching(true); setLaunchMessage("Démarrage de Minecraft…");
+    try {
+      const pid = await invoke<number>("launch_minecraft", {
+        versionId: selectedVersion,
+        username: activeProfile.name,
+        accountId: activeProfile.kind === "microsoft" ? activeProfile.id : null,
+        memoryGb: prefs.ram,
+        offline: activeProfile.kind === "offline"
+      });
+      setLaunchMessage("Minecraft démarré (PID " + pid + ").");
+    } catch (e) { setLaunchMessage("Impossible de lancer Minecraft : " + String(e)); }
+    finally { setLaunching(false); }
   }
   async function startMicrosoftLogin() {
     setAuthBusy(true); setAuthMessage("");
@@ -134,7 +154,7 @@ export default function App() {
       {page === "home" && <div className="content">
         <section className="hero"><div className="hero-content"><div className="eyebrow"><span/> MINECRAFT JAVA EDITION</div><h1>Votre monde.<br/><em>Vos règles.</em></h1><p>Un launcher pensé pour retrouver rapidement tes mondes et tes installations.</p><div className="hero-actions"><button className="primary" onClick={() => setPage("installations")}><Download size={17}/> Mes installations</button><button className="secondary" onClick={() => setPage("accounts")}><UserRound size={17}/> Gérer mes comptes</button></div></div><div className="hero-version">MOVUS <span>0.2.0 · PREVIEW</span></div><div className="hero-cube cube-one"/><div className="hero-cube cube-two"/></section>
         <div className="section-heading"><div><div className="eyebrow muted">ESPACE DE JEU</div><h2>Prêt à jouer ?</h2></div><span className="subtle">Ta prochaine session commence ici.</span></div>
-        <div className="launch-card"><div className="game-icon"><Gamepad2 size={26}/></div><div className="launch-info"><b>Minecraft: Java Edition</b><span>{activeProfile ? `Profil sélectionné : ${activeProfile.name}` : "Choisis un profil pour commencer"} · Moteur de jeu en développement</span></div><button className="play-button" disabled title="Le moteur d'installation et de lancement n'est pas encore implémenté"><Play size={17} fill="currentColor"/> Jouer</button></div>
+        <div className="launch-card"><div className="game-icon"><Gamepad2 size={26}/></div><div className="launch-info"><b>Minecraft: Java Edition</b><span>{activeProfile ? `Profil sélectionné : ${activeProfile.name}` : "Choisis un profil pour commencer"} · Moteur de jeu en développement</span></div><button className="play-button" disabled={!activeProfile || !selectedVersion || !installedVersions.includes(selectedVersion) || launching} onClick={launchSelectedVersion}><Play size={17} fill="currentColor"/> {launching ? "Démarrage…" : "Jouer"}</button></div>
         <div className="notice"><AlertCircle size={17}/><span>Les profils locaux sont prêts pour l'interface, mais le moteur Minecraft n'est pas encore connecté. Aucun jeu ne sera lancé tant que l'installation et l'authentification ne seront pas finalisées.</span></div>
         <div className="feature-grid"><div className="feature"><div className="feature-icon"><Download/></div><b>Téléchargements intelligents</b><p>Prévu : cache, vérification d'intégrité et téléchargements parallèles.</p></div><div className="feature"><div className="feature-icon"><HardDrive/></div><b>Installations isolées</b><p>Prévu : versions, loaders et dossiers séparés par profil.</p></div><div className="feature"><div className="feature-icon"><ShieldCheck/></div><b>Authentification sûre</b><p>Connexion Microsoft officielle sans collecte de mot de passe.</p></div></div>
       </div>}
