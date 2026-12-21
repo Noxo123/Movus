@@ -40,7 +40,7 @@ The Microsoft account must have a Minecraft Java profile/entitlement. A successf
     cd apps/desktop
     npm run tauri:build
 
-Requirements: Rust stable MSVC, Visual Studio C++ Build Tools and Windows SDK, Node.js 22+, WebView2. Tauri's Windows bundle also needs apps/desktop/src-tauri/icons/icon.ico.
+Requirements: Rust stable MSVC, Visual Studio C++ Build Tools and Windows SDK, Node.js 22+, WebView2. The Tauri build script generates a minimal Movus icon automatically when no custom apps/desktop/src-tauri/icons/icon.ico is present.
 
 ## Game data locations
 
