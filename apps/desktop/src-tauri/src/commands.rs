@@ -150,7 +150,12 @@ pub async fn install_fabric_loader(app: AppHandle, minecraft_version: String, lo
 pub async fn install_forge_loader(app: AppHandle, minecraft_version: String, loader_version: String) -> Result<movus_mods::ModInstallResult, String> {
     let root = app.path().app_data_dir().map_err(|e| e.to_string())?.join("minecraft");
     let runtimes = app.path().app_data_dir().map_err(|e| e.to_string())?.join("runtimes");
-    let java = movus_launcher::detect_java_in(&runtimes).or_else(movus_launcher::detect_java).ok_or("Installe d'abord Java pour lancer l'installateur Forge.")?;
+    let base_json = root.join("versions").join(&minecraft_version).join(format!("{minecraft_version}.json"));
+    let base: serde_json::Value = serde_json::from_slice(&tokio::fs::read(base_json).await.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let major = base.pointer("/javaVersion/majorVersion").and_then(|v| v.as_u64()).unwrap_or(21) as u32;
+    let java = movus_launcher::detect_java_in(&runtimes.join(format!("temurin-{major}")))
+        .or_else(|| movus_launcher::detect_java().filter(|j| j.major == Some(major)))
+        .ok_or_else(|| format!("Java {major} requis. Installe ce runtime depuis Movus."))?;
     movus_mods::install_forge(&minecraft_version, &loader_version, &root, std::path::Path::new(&java.executable)).await.map_err(|e| e.to_string())
 }
 
@@ -158,6 +163,11 @@ pub async fn install_forge_loader(app: AppHandle, minecraft_version: String, loa
 pub async fn install_neoforge_loader(app: AppHandle, minecraft_version: String, loader_version: String) -> Result<movus_mods::ModInstallResult, String> {
     let root = app.path().app_data_dir().map_err(|e| e.to_string())?.join("minecraft");
     let runtimes = app.path().app_data_dir().map_err(|e| e.to_string())?.join("runtimes");
-    let java = movus_launcher::detect_java_in(&runtimes).or_else(movus_launcher::detect_java).ok_or("Installe d'abord Java pour lancer l'installateur NeoForge.")?;
+    let base_json = root.join("versions").join(&minecraft_version).join(format!("{minecraft_version}.json"));
+    let base: serde_json::Value = serde_json::from_slice(&tokio::fs::read(base_json).await.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let major = base.pointer("/javaVersion/majorVersion").and_then(|v| v.as_u64()).unwrap_or(21) as u32;
+    let java = movus_launcher::detect_java_in(&runtimes.join(format!("temurin-{major}")))
+        .or_else(|| movus_launcher::detect_java().filter(|j| j.major == Some(major)))
+        .ok_or_else(|| format!("Java {major} requis. Installe ce runtime depuis Movus."))?;
     movus_mods::install_neoforge(&minecraft_version, &loader_version, &root, std::path::Path::new(&java.executable)).await.map_err(|e| e.to_string())
 }
