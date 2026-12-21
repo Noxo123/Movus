@@ -257,6 +257,8 @@ pub fn infer_java_major(version_id: &str, declared: Option<u32>) -> u32 {
         match parts.get(1).and_then(|v| v.parse::<u32>().ok()).unwrap_or(0) {
             17 => 16,
             18..=20 => 17,
+            21..=24 => 21,
+            25..=u32::MAX => 25,
             _ => 8,
         }
     } else { 21 }
