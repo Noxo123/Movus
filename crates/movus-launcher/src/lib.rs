@@ -33,11 +33,17 @@ pub async fn launch_client(
     java: &Path, version_dir: &Path, version_id: &str, username: &str, uuid: &str,
     access_token: &str, memory_gb: u32, offline: bool,
 ) -> Result<Child, LaunchError> {
-    let jar = version_dir.join(format!("{version_id}.jar"));
     let json = version_dir.join(format!("{version_id}.json"));
-    if !jar.is_file() || !json.is_file() { return Err(LaunchError::Missing(version_id.into())); }
+    if !json.is_file() { return Err(LaunchError::Missing(version_id.into())); }
     let metadata: serde_json::Value = serde_json::from_slice(&tokio::fs::read(&json).await?)?;
     let root = version_dir.parent().unwrap_or(version_dir);
+    let mut jar = version_dir.join(format!("{version_id}.jar"));
+    if !jar.is_file() {
+        if let Some(parent_id) = metadata.get("inheritsFrom").and_then(|v| v.as_str()) {
+            jar = root.join("versions").join(parent_id).join(format!("{parent_id}.jar"));
+        }
+    }
+    if !jar.is_file() { return Err(LaunchError::Missing(format!("client JAR pour {version_id}"))); }
     let libraries_dir = root.join("libraries");
     let assets_dir = root.join("assets");
     let natives_dir = version_dir.join("natives");
