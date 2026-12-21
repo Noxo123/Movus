@@ -18,10 +18,11 @@ pub struct ModInstallResult {
     pub loader: String,
     pub version_id: String,
     pub message: String,
+    pub java_major: Option<u32>,
 }
 
 pub async fn install_fabric(mc: &str, loader: &str, root: &Path) -> Result<ModInstallResult, ModError> {
-    movus_installer::install_vanilla(mc, root).await.map_err(|e| ModError::Installer(e.to_string()))?;
+    let base_install = movus_installer::install_vanilla(mc, root).await.map_err(|e| ModError::Installer(e.to_string()))?;
     let client = reqwest::Client::builder().user_agent("MovusLauncher/0.2.0").build()?;
     let loader_version = if loader == "latest" {
         let available: Value = client.get(format!("https://meta.fabricmc.net/v2/versions/loader/{mc}"))
@@ -61,7 +62,7 @@ pub async fn install_fabric(mc: &str, loader: &str, root: &Path) -> Result<ModIn
     let base_jar = root.join("versions").join(mc).join(format!("{mc}.jar"));
     fs::copy(base_jar, version_dir.join(format!("{id}.jar"))).await?;
     fs::write(version_dir.join(format!("{id}.json")), serde_json::to_vec_pretty(&merged)?).await?;
-    Ok(ModInstallResult { loader: "Fabric".into(), version_id: id, message: "Profil Fabric créé avec les bibliothèques officielles du loader.".into() })
+    Ok(ModInstallResult { loader: "Fabric".into(), version_id: id, message: "Profil Fabric créé avec les bibliothèques officielles du loader.".into(), java_major: base_install.java_major })
 }
 
 fn maven_path(coordinate: &str) -> Result<(String, String), ModError> {
@@ -76,21 +77,21 @@ fn maven_path(coordinate: &str) -> Result<(String, String), ModError> {
 }
 
 pub async fn install_forge(mc: &str, forge: &str, root: &Path, java: &Path) -> Result<ModInstallResult, ModError> {
-    movus_installer::install_vanilla(mc, root).await.map_err(|e| ModError::Installer(e.to_string()))?;
+    let base_install = movus_installer::install_vanilla(mc, root).await.map_err(|e| ModError::Installer(e.to_string()))?;
     let version = format!("{mc}-{forge}");
     let file = format!("forge-{version}-installer.jar");
     let url = format!("https://maven.minecraftforge.net/net/minecraftforge/forge/{version}/{file}");
-    run_official_installer("Forge", &url, &file, mc, root, java).await
+    run_official_installer("Forge", &url, &file, mc, root, java, base_install.java_major).await
 }
 
 pub async fn install_neoforge(mc: &str, neo: &str, root: &Path, java: &Path) -> Result<ModInstallResult, ModError> {
-    movus_installer::install_vanilla(mc, root).await.map_err(|e| ModError::Installer(e.to_string()))?;
+    let base_install = movus_installer::install_vanilla(mc, root).await.map_err(|e| ModError::Installer(e.to_string()))?;
     let file = format!("neoforge-{neo}-installer.jar");
     let url = format!("https://maven.neoforged.net/releases/net/neoforged/neoforge/{neo}/{file}");
-    run_official_installer("NeoForge", &url, &file, mc, root, java).await
+    run_official_installer("NeoForge", &url, &file, mc, root, java, base_install.java_major).await
 }
 
-async fn run_official_installer(loader: &str, url: &str, file: &str, mc: &str, root: &Path, java: &Path) -> Result<ModInstallResult, ModError> {
+async fn run_official_installer(loader: &str, url: &str, file: &str, mc: &str, root: &Path, java: &Path, java_major: Option<u32>) -> Result<ModInstallResult, ModError> {
     let client = reqwest::Client::builder().user_agent("MovusLauncher/0.2.0").build()?;
     let bytes = client.get(url).send().await?.error_for_status()?.bytes().await?;
     let temp = root.join("installers");
@@ -105,7 +106,7 @@ async fn run_official_installer(loader: &str, url: &str, file: &str, mc: &str, r
         return Err(ModError::Installer(format!("{loader} : {}", if stderr.is_empty() { stdout } else { stderr }.chars().take(1800).collect::<String>())));
     }
     let version_id = find_installed_loader(root, loader, mc).await.unwrap_or_else(|| format!("{loader}-{mc}"));
-    Ok(ModInstallResult { loader: loader.into(), version_id, message: format!("Installateur officiel {loader} exécuté. Vérifie le profil dans les installations.") })
+    Ok(ModInstallResult { loader: loader.into(), version_id, message: format!("Installateur officiel {loader} exécuté. Vérifie le profil dans les installations."), java_major })
 }
 
 async fn find_installed_loader(root: &Path, loader: &str, mc: &str) -> Option<String> {
