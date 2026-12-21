@@ -48,7 +48,7 @@ pub async fn install_fabric(mc: &str, loader: &str, root: &Path) -> Result<ModIn
             let destination = root.join("libraries").join(&relative);
             if let Some(parent) = destination.parent() { fs::create_dir_all(parent).await?; }
             if !destination.exists() {
-                let bytes = client.get(full_url).send().await?.error_for_status()?.bytes().await?;
+                let bytes = client.get(&full_url).send().await?.error_for_status()?.bytes().await?;
                 fs::write(&destination, bytes).await?;
             }
             libraries.push(serde_json::json!({"name": name, "url": url, "downloads": {"artifact": {"path": relative, "url": full_url, "size": fs::metadata(&destination).await?.len()}}}));
@@ -61,7 +61,6 @@ pub async fn install_fabric(mc: &str, loader: &str, root: &Path) -> Result<ModIn
     let base_jar = root.join("versions").join(mc).join(format!("{mc}.jar"));
     fs::copy(base_jar, version_dir.join(format!("{id}.jar"))).await?;
     fs::write(version_dir.join(format!("{id}.json")), serde_json::to_vec_pretty(&merged)?).await?;
-    profile["id"] = Value::String(id.clone());
     Ok(ModInstallResult { loader: "Fabric".into(), version_id: id, message: "Profil Fabric créé avec les bibliothèques officielles du loader.".into() })
 }
 
@@ -77,6 +76,7 @@ fn maven_path(coordinate: &str) -> Result<(String, String), ModError> {
 }
 
 pub async fn install_forge(mc: &str, forge: &str, root: &Path, java: &Path) -> Result<ModInstallResult, ModError> {
+    movus_installer::install_vanilla(mc, root).await.map_err(|e| ModError::Installer(e.to_string()))?;
     let version = format!("{mc}-{forge}");
     let file = format!("forge-{version}-installer.jar");
     let url = format!("https://maven.minecraftforge.net/net/minecraftforge/forge/{version}/{file}");
@@ -84,6 +84,7 @@ pub async fn install_forge(mc: &str, forge: &str, root: &Path, java: &Path) -> R
 }
 
 pub async fn install_neoforge(mc: &str, neo: &str, root: &Path, java: &Path) -> Result<ModInstallResult, ModError> {
+    movus_installer::install_vanilla(mc, root).await.map_err(|e| ModError::Installer(e.to_string()))?;
     let file = format!("neoforge-{neo}-installer.jar");
     let url = format!("https://maven.neoforged.net/releases/net/neoforged/neoforge/{neo}/{file}");
     run_official_installer("NeoForge", &url, &file, mc, root, java).await
