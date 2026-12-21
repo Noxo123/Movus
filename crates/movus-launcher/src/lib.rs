@@ -1,5 +1,5 @@
 use serde::Serialize;
-use std::{fs, io::{Cursor, Read}, path::{Path, PathBuf}, process::Stdio};
+use std::{fs, io::Cursor, path::{Path, PathBuf}, process::Stdio};
 use tokio::process::{Child, Command};
 use zip::ZipArchive;
 
@@ -13,7 +13,7 @@ pub fn detect_java() -> Option<JavaInfo> {
         if path.is_file() {
             let Ok(output) = std::process::Command::new(&path).arg("-version").output() else { continue; };
             let text = String::from_utf8_lossy(&output.stderr);
-            let major = text.split('"').nth(1).and_then(|s| s.split('.').next()).and_then(|s| s.parse().ok());
+            let major = parse_java_major(&text);
             return Some(JavaInfo { executable: path.to_string_lossy().to_string(), major });
         }
     }
@@ -87,7 +87,7 @@ pub async fn launch_client(
         ("${natives_directory}", natives_dir.to_string_lossy().to_string()),
         ("${launcher_name}", "Movus".into()),
         ("${launcher_version}", env!("CARGO_PKG_VERSION").into()),
-        ("${classpath}", cp),
+        ("${classpath}", cp.clone()),
         ("${classpath_separator}", ";".into()),
         ("${library_directory}", libraries_dir.to_string_lossy().to_string()),
         ("${auth_player_name}", username.into()),
@@ -245,6 +245,13 @@ pub fn detect_java_in(root: &Path) -> Option<JavaInfo> {
     let path = find_java(root)?;
     let output = std::process::Command::new(&path).arg("-version").output().ok()?;
     let text = String::from_utf8_lossy(&output.stderr);
-    let major = text.split('"').nth(1).and_then(|s| s.split('.').next()).and_then(|s| s.parse().ok());
+    let major = parse_java_major(&text);
     Some(JavaInfo { executable: path.to_string_lossy().to_string(), major })
+}
+
+fn parse_java_major(text: &str) -> Option<u32> {
+    let version = text.split('"').nth(1)?;
+    let mut parts = version.split('.');
+    let first = parts.next()?.parse::<u32>().ok()?;
+    if first == 1 { parts.next()?.parse().ok() } else { Some(first) }
 }
