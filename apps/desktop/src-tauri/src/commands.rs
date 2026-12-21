@@ -73,3 +73,38 @@ pub async fn install_minecraft_version(app: AppHandle, version_id: String) -> Re
 pub fn detect_java_runtime() -> Option<movus_launcher::JavaInfo> {
     movus_launcher::detect_java()
 }
+
+#[tauri::command]
+pub async fn launch_minecraft(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    version_id: String,
+    username: String,
+    account_id: Option<String>,
+    memory_gb: u32,
+    offline: bool,
+) -> Result<u32, String> {
+    let root = app.path().app_data_dir().map_err(|e| e.to_string())?.join("minecraft");
+    let version_dir = root.join("versions").join(&version_id);
+    let java = movus_launcher::detect_java().ok_or("Java introuvable. Installe Java correspondant à cette version de Minecraft, puis relance Movus.")?;
+    let (uuid, token) = if offline {
+        let digest = format!("{:x}", md5::compute(format!("OfflinePlayer:{username}")));
+        (digest, String::new())
+    } else {
+        let id = account_id.ok_or("Sélectionne un compte Microsoft officiel.")?;
+        let current = state.microsoft_account.lock().map_err(|e| e.to_string())?.clone();
+        let token = if let Some(account) = current.filter(|a| a.id == id) {
+            account.access_token
+        } else {
+            keyring::Entry::new("Movus", "minecraft-access-token")
+                .map_err(|e| e.to_string())?
+                .get_password().map_err(|_| "Session Microsoft expirée. Reconnecte ton compte.".to_string())?
+        };
+        (id, token)
+    };
+    let mut child = movus_launcher::launch_client(
+        std::path::Path::new(&java.executable), &version_dir, &version_id,
+        &username, &uuid, &token, memory_gb, offline
+    ).await.map_err(|e| e.to_string())?;
+    child.id().ok_or("Java a démarré mais son identifiant de processus est indisponible.".into())
+}
