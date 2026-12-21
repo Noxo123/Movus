@@ -10,7 +10,7 @@ pub fn detect_java() -> Option<JavaInfo> {
         .into_iter().chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).map(|p| p.join("java.exe")));
     for path in candidates {
         if path.is_file() {
-            let output = std::process::Command::new(&path).arg("-version").output().ok()?;
+            let Ok(output) = std::process::Command::new(&path).arg("-version").output() else { continue; };
             let text = String::from_utf8_lossy(&output.stderr);
             let major = text.split('"').nth(1).and_then(|s| s.split('.').next()).and_then(|s| s.parse().ok());
             return Some(JavaInfo { executable: path.to_string_lossy().to_string(), major });
