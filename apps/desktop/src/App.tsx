@@ -1,10 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { Blocks, Download, Gamepad2, HardDrive, Home, Settings, ShieldCheck, UserRound, ChevronDown, Play, Plus, Trash2, Monitor, Menu, X, LogIn, UserPlus, Film, FolderOpen, AlertCircle, CheckCircle2 } from "lucide-react";
 
 type Page = "home" | "installations" | "accounts" | "settings";
 type Profile = { id: string; name: string; kind: "offline" | "microsoft"; createdAt: number };
 type Preferences = { ram: number; backgroundEnabled: boolean; reduceMotion: boolean };
+type VersionSummary = { id: string; kind: string; url: string; release_time?: string };
+type DeviceLogin = { user_code: string; verification_uri: string; expires_in: number; interval: number; message: string; device_code: string };
+type InstallResult = { version_id: string; game_dir: string; client_jar: string; libraries_downloaded: number; assets_downloaded: number; java_major?: number };
+type JavaInfo = { executable: string; major?: number };
 const nav = [
   { id: "home" as const, label: "Accueil", icon: Home },
   { id: "installations" as const, label: "Installations", icon: Blocks },
@@ -26,10 +31,70 @@ export default function App() {
   const [videoAvailable, setVideoAvailable] = useState(true);
   const [showAccountForm, setShowAccountForm] = useState(false);
   const [officialInfo, setOfficialInfo] = useState(false);
+  const [versions, setVersions] = useState<VersionSummary[]>([]);
+  const [selectedVersion, setSelectedVersion] = useState("");
+  const [versionsLoading, setVersionsLoading] = useState(false);
+  const [installing, setInstalling] = useState(false);
+  const [installMessage, setInstallMessage] = useState("");
+  const [javaInfo, setJavaInfo] = useState<JavaInfo | null>(null);
+  const [deviceLogin, setDeviceLogin] = useState<DeviceLogin | null>(null);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authMessage, setAuthMessage] = useState("");
 
   useEffect(() => { localStorage.setItem("movus.profiles", JSON.stringify(profiles)); }, [profiles]);
   useEffect(() => { localStorage.setItem("movus.activeProfile", JSON.stringify(activeId)); }, [activeId]);
   useEffect(() => { localStorage.setItem("movus.preferences", JSON.stringify(prefs)); }, [prefs]);
+  useEffect(() => {
+    invoke<VersionSummary[]>("list_minecraft_versions").then(items => {
+      setVersions(items);
+      const latest = items.find(v => v.kind === "release");
+      if (latest) setSelectedVersion(latest.id);
+    }).catch(e => setInstallMessage(String(e)));
+    invoke<JavaInfo | null>("detect_java_runtime").then(setJavaInfo).catch(() => setJavaInfo(null));
+  }, []);
+  async function refreshVersions() {
+    setVersionsLoading(true);
+    try {
+      const items = await invoke<VersionSummary[]>("list_minecraft_versions");
+      setVersions(items);
+      const latest = items.find(v => v.kind === "release");
+      if (latest && !selectedVersion) setSelectedVersion(latest.id);
+    } catch (e) { setInstallMessage(String(e)); }
+    finally { setVersionsLoading(false); }
+  }
+  async function installSelectedVersion() {
+    if (!selectedVersion) return;
+    setInstalling(true);
+    setInstallMessage("Téléchargement des fichiers officiels Mojang…");
+    try {
+      const result = await invoke<InstallResult>("install_minecraft_version", { versionId: selectedVersion });
+      setInstallMessage("Installation " + result.version_id + " terminée : client, " + result.libraries_downloaded + " bibliothèques et " + result.assets_downloaded + " assets vérifiés.");
+    } catch (e) { setInstallMessage("Échec : " + String(e)); }
+    finally { setInstalling(false); }
+  }
+  async function startMicrosoftLogin() {
+    setAuthBusy(true); setAuthMessage("");
+    try {
+      const data = await invoke<DeviceLogin>("begin_microsoft_login");
+      setDeviceLogin(data);
+      setAuthMessage("Ouvre le lien Microsoft et saisis le code affiché.");
+    } catch (e) { setAuthMessage(String(e)); }
+    finally { setAuthBusy(false); }
+  }
+  async function finishMicrosoftLogin() {
+    if (!deviceLogin) return;
+    setAuthBusy(true); setAuthMessage("Validation Microsoft en cours…");
+    try {
+      const account = await invoke<{id:string;name:string}>("complete_microsoft_login", {
+        deviceCode: deviceLogin.device_code, interval: deviceLogin.interval, expiresIn: deviceLogin.expires_in
+      });
+      const profile: Profile = { id: account.id, name: account.name, kind: "microsoft", createdAt: Date.now() };
+      setProfiles(old => [...old.filter(p => p.id !== account.id), profile]);
+      setActiveId(account.id); setDeviceLogin(null);
+      setAuthMessage("Compte Microsoft connecté : " + account.name);
+    } catch (e) { setAuthMessage(String(e)); }
+    finally { setAuthBusy(false); }
+  }
 
   const activeProfile = useMemo(() => profiles.find(p => p.id === activeId) ?? null, [profiles, activeId]);
   const changePref = <K extends keyof Preferences>(key: K, value: Preferences[K]) => setPrefs(old => ({ ...old, [key]: value }));
@@ -73,7 +138,14 @@ export default function App() {
         <div className="notice"><AlertCircle size={17}/><span>Les profils locaux sont prêts pour l'interface, mais le moteur Minecraft n'est pas encore connecté. Aucun jeu ne sera lancé tant que l'installation et l'authentification ne seront pas finalisées.</span></div>
         <div className="feature-grid"><div className="feature"><div className="feature-icon"><Download/></div><b>Téléchargements intelligents</b><p>Prévu : cache, vérification d'intégrité et téléchargements parallèles.</p></div><div className="feature"><div className="feature-icon"><HardDrive/></div><b>Installations isolées</b><p>Prévu : versions, loaders et dossiers séparés par profil.</p></div><div className="feature"><div className="feature-icon"><ShieldCheck/></div><b>Authentification sûre</b><p>Connexion Microsoft officielle sans collecte de mot de passe.</p></div></div>
       </div>}
-      {page === "installations" && <div className="content narrow"><div className="eyebrow muted">GESTION DU JEU</div><h1 className="page-title">Installations</h1><p className="page-lead">Prépare tes environnements Minecraft indépendants.</p><div className="panel"><div className="panel-title"><Blocks size={19}/> Nouvelle installation</div><label htmlFor="mc-version">Version Minecraft</label><select id="mc-version" defaultValue="release"><option value="release">Dernière version stable (à connecter)</option><option value="snapshot" disabled>Snapshots — prochain jalon</option><option value="fabric" disabled>Fabric — prochain jalon</option><option value="forge" disabled>Forge — prochain jalon</option></select><div className="info-row"><ShieldCheck size={18}/><div><b>Fichiers officiels uniquement</b><span>Les bibliothèques et assets seront récupérés depuis les manifestes Mojang.</span></div></div><button className="primary full" disabled><Download size={17}/> Installer Minecraft · bientôt disponible</button></div><div className="panel secondary-panel"><b>Fonctionnalités prévues</b><div className="check-list"><span><CheckCircle2/> Profils Release et Snapshot</span><span><CheckCircle2/> Fabric, Forge, NeoForge et Quilt</span><span><CheckCircle2/> Réparation et vérification des fichiers</span><span><CheckCircle2/> Journaux et rapports de crash</span></div></div></div>}
+      {page === "installations" && <div className="content narrow"><div className="eyebrow muted">GESTION DU JEU</div><h1 className="page-title">Installations</h1><p className="page-lead">Prépare tes environnements Minecraft indépendants.</p><div className="panel"><div className="panel-title"><Blocks size={19}/> Nouvelle installation</div><label htmlFor="mc-version">Version Minecraft</label><select id="mc-version" value={selectedVersion} onChange={e => setSelectedVersion(e.target.value)}>
+<option value="">Sélectionner une version…</option>
+{versions.filter(v => v.kind === "release").slice(0, 40).map(v => <option key={v.id} value={v.id}>{v.id} · Release</option>)}
+{versions.filter(v => v.kind === "snapshot").slice(0, 20).map(v => <option key={v.id} value={v.id}>{v.id} · Snapshot</option>)}
+</select>
+<div className="info-row"><Download size={18}/><div><b>{versions.length ? versions.length + " versions Mojang disponibles" : "Chargement du manifeste Mojang…"}</b><span>Catalogue officiel actualisé. <button className="text-button" onClick={refreshVersions} disabled={versionsLoading}>{versionsLoading ? "Actualisation…" : "Actualiser"}</button></span></div></div><div className="info-row"><ShieldCheck size={18}/><div><b>Fichiers officiels uniquement</b><span>Les bibliothèques et assets seront récupérés depuis les manifestes Mojang.</span></div></div><button className="primary full" disabled={!selectedVersion || installing} onClick={installSelectedVersion}><Download size={17}/> {installing ? "Installation en cours…" : "Installer " + (selectedVersion || "Minecraft")}</button>
+{installMessage && <div className="notice"><AlertCircle size={17}/><span>{installMessage}</span></div>}
+</div><div className="panel secondary-panel"><b>Java détecté</b><div className="info-row"><Monitor size={18}/><div><b>{javaInfo ? "Java " + (javaInfo.major ?? "?") + " détecté" : "Java non détecté"}</b><span>{javaInfo?.executable ?? "Le runtime Java automatique reste à intégrer."}</span></div></div><b>Fonctionnalités restantes</b><div className="check-list"><span><CheckCircle2/> Profils Release et Snapshot</span><span><CheckCircle2/> Fabric, Forge, NeoForge et Quilt</span><span><CheckCircle2/> Réparation et vérification des fichiers</span><span><CheckCircle2/> Journaux et rapports de crash</span></div></div></div>}
       {page === "accounts" && <div className="content narrow"><div className="eyebrow muted">IDENTITÉ DU JOUEUR</div><h1 className="page-title">Comptes & profils</h1><p className="page-lead">Gère ton compte Microsoft officiel ou crée un profil local hors ligne.</p>
         <div className="account-choice"><div className="choice-icon official"><ShieldCheck/></div><div className="choice-copy"><b>Compte officiel Microsoft</b><span>Connexion OAuth sécurisée, Xbox et Minecraft Services.</span><small>Requiert un identifiant d'application Microsoft configuré dans le launcher.</small></div><button className="secondary" onClick={() => setOfficialInfo(v => !v)}><LogIn size={16}/> {officialInfo ? "Masquer" : "Configurer"}</button></div>
         {officialInfo && <div className="notice"><AlertCircle size={17}/><span>La connexion Microsoft réelle n'est pas encore activée. Elle nécessite l'enregistrement de l'application Movus dans Microsoft Entra, un Client ID, le flux Authorization Code + PKCE, puis les échanges Xbox/XSTS/Minecraft. Ne saisis jamais ton mot de passe Microsoft directement dans Movus.</span></div>}
