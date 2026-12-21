@@ -127,7 +127,7 @@ pub async fn launch_minecraft(
 
 #[tauri::command]
 pub async fn install_java_runtime(app: AppHandle, major: u32) -> Result<movus_launcher::RuntimeInstallResult, String> {
-    if !matches!(major, 8 | 17 | 21 | 25) {
+    if !matches!(major, 8 | 16 | 17 | 21 | 25) {
         return Err("Version Java non prise en charge par l'installateur Movus. Choisis 8, 17, 21 ou 25.".into());
     }
     let root = app.path().app_data_dir().map_err(|e| e.to_string())?.join("runtimes");
