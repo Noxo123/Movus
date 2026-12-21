@@ -1,0 +1,3 @@
+[workspace]
+resolver = "2"
+members = ["apps/desktop/src-tauri", "crates/movus-core", "crates/movus-auth", "crates/movus-installer", "crates/movus-launcher", "crates/movus-mods"]
