@@ -99,7 +99,7 @@ pub async fn launch_minecraft(
             let path = root.join("versions").join(parent).join(format!("{parent}.json"));
             std::fs::read(path).ok().and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
                 .and_then(|base| base.pointer("/javaVersion/majorVersion").and_then(|v| v.as_u64()))
-        })).unwrap_or(21) as u32;
+        })).unwrap_or_else(|| movus_installer::infer_java_major(&version_id, None)) as u32;
     let runtimes = app.path().app_data_dir().map_err(|e| e.to_string())?.join("runtimes");
     let java = movus_launcher::detect_java_in(&runtimes.join(format!("temurin-{major}")))
         .or_else(|| movus_launcher::detect_java().filter(|j| j.major == Some(major)))
@@ -158,7 +158,7 @@ pub async fn install_forge_loader(app: AppHandle, minecraft_version: String, loa
     let runtimes = app.path().app_data_dir().map_err(|e| e.to_string())?.join("runtimes");
     let base_json = root.join("versions").join(&minecraft_version).join(format!("{minecraft_version}.json"));
     let base: serde_json::Value = serde_json::from_slice(&tokio::fs::read(base_json).await.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    let major = base.pointer("/javaVersion/majorVersion").and_then(|v| v.as_u64()).unwrap_or(21) as u32;
+    let major = movus_installer::infer_java_major(&minecraft_version, base.pointer("/javaVersion/majorVersion").and_then(|v| v.as_u64()).map(|v| v as u32));
     let java = movus_launcher::detect_java_in(&runtimes.join(format!("temurin-{major}")))
         .or_else(|| movus_launcher::detect_java().filter(|j| j.major == Some(major)))
         .ok_or_else(|| format!("Java {major} requis. Installe ce runtime depuis Movus."))?;
