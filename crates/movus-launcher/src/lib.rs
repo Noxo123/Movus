@@ -44,8 +44,19 @@ pub async fn launch_client(
             let mut libraries = parent.get("libraries").and_then(|v| v.as_array()).cloned().unwrap_or_default();
             libraries.extend(metadata.get("libraries").and_then(|v| v.as_array()).cloned().unwrap_or_default());
             metadata["libraries"] = serde_json::Value::Array(libraries);
-            for key in ["assets", "assetIndex", "arguments", "minecraftArguments", "javaVersion", "logging"] {
+            for key in ["assets", "assetIndex", "minecraftArguments", "javaVersion", "logging", "mainClass"] {
                 if metadata.get(key).is_none() { if let Some(value) = parent.get(key) { metadata[key] = value.clone(); } }
+            }
+            if let Some(parent_args) = parent.get("arguments").and_then(|v| v.as_object()) {
+                let mut merged_args = parent_args.clone();
+                if let Some(child_args) = metadata.get("arguments").and_then(|v| v.as_object()) {
+                    for key in ["jvm", "game"] {
+                        let mut values = parent_args.get(key).and_then(|v| v.as_array()).cloned().unwrap_or_default();
+                        values.extend(child_args.get(key).and_then(|v| v.as_array()).cloned().unwrap_or_default());
+                        if !values.is_empty() { merged_args.insert(key.to_owned(), serde_json::Value::Array(values)); }
+                    }
+                }
+                metadata["arguments"] = serde_json::Value::Object(merged_args);
             }
         }
     }
