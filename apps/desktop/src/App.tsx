@@ -84,8 +84,19 @@ export default function App() {
     } catch (e) { setInstallMessage("Échec : " + String(e)); }
     finally { setInstalling(false); }
   }
+  async function repairSelectedVersion() {
+    if (!selectedVersion || !versions.some(v => v.id === selectedVersion)) return;
+    setInstalling(true); setInstallMessage("Vérification et réparation des fichiers…");
+    try {
+      const result = await invoke<InstallResult>("repair_minecraft_version", { versionId: selectedVersion });
+      setInstallMessage("Réparation " + result.version_id + " terminée. Les fichiers manquants ou altérés ont été retéléchargés.");
+      setInstalledVersions(old => old.includes(result.version_id) ? old : [...old, result.version_id]);
+    } catch (e) { setInstallMessage("Réparation impossible : " + String(e)); }
+    finally { setInstalling(false); }
+  }
   async function installLoader() {
     if (!selectedVersion) { setModMessage("Choisis d'abord une version Minecraft."); return; }
+    if (loaderKind !== "fabric" && (!loaderVersion.trim() || loaderVersion.trim() === "latest")) { setModMessage("Saisis la version exacte du loader Forge ou NeoForge."); return; }
     setInstallingMod(true); setModMessage("Installation du loader officiel…");
     try {
       const command = loaderKind === "fabric" ? "install_fabric_loader" : loaderKind === "forge" ? "install_forge_loader" : "install_neoforge_loader";
@@ -196,6 +207,7 @@ export default function App() {
 {installedVersions.filter(id => !versions.some(v => v.id === id)).map(id => <option key={id} value={id}>{id} · Installée</option>)}
 </select>
 <div className="info-row"><Download size={18}/><div><b>{versions.length ? versions.length + " versions Mojang disponibles" : "Chargement du manifeste Mojang…"}</b><span>Catalogue officiel actualisé. <button className="text-button" onClick={refreshVersions} disabled={versionsLoading}>{versionsLoading ? "Actualisation…" : "Actualiser"}</button></span></div></div><div className="info-row"><ShieldCheck size={18}/><div><b>Fichiers officiels uniquement</b><span>Les bibliothèques et assets seront récupérés depuis les manifestes Mojang.</span></div></div><button className="primary full" disabled={!selectedVersion || installing} onClick={installSelectedVersion}><Download size={17}/> {installing ? "Installation en cours…" : "Installer " + (selectedVersion || "Minecraft")}</button>
+<button className="secondary full" disabled={!selectedVersion || installing || !versions.some(v => v.id === selectedVersion)} onClick={repairSelectedVersion}>Vérifier / réparer cette version</button>
 {installMessage && <div className="notice"><AlertCircle size={17}/><span>{installMessage}</span></div>}
 </div><div className="panel">
 <div className="panel-title"><Blocks size={19}/> Mod loaders</div>
