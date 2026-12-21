@@ -106,7 +106,8 @@ async fn run_official_installer(loader: &str, url: &str, file: &str, mc: &str, r
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let stdout = String::from_utf8_lossy(&output.stdout);
-        return Err(ModError::Installer(format!("{loader} : {}", if stderr.is_empty() { stdout } else { stderr }.chars().take(1800).collect::<String>())));
+        let output_text = if stderr.is_empty() { stdout } else { stderr };
+        return Err(ModError::Installer(format!("{loader} : {}", output_text.chars().take(1800).collect::<String>())));
     }
     let version_id = find_installed_loader(root, loader, mc).await.unwrap_or_else(|| format!("{loader}-{mc}"));
     Ok(ModInstallResult { loader: loader.into(), version_id, message: format!("Installateur officiel {loader} exécuté. Vérifie le profil dans les installations."), java_major })
