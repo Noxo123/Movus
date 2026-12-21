@@ -21,6 +21,7 @@ reqwest = { workspace = true }
 movus-auth = { path = "../../../crates/movus-auth" }
 movus-installer = { path = "../../../crates/movus-installer" }
 movus-launcher = { path = "../../../crates/movus-launcher" }
+movus-mods = { path = "../../../crates/movus-mods" }
 keyring = { version = "3", features = ["windows-native"] }
 
 md5 = "0.7"
