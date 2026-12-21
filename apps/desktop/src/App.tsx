@@ -100,12 +100,13 @@ export default function App() {
     setInstallingMod(true); setModMessage("Installation du loader officiel…");
     try {
       const command = loaderKind === "fabric" ? "install_fabric_loader" : loaderKind === "forge" ? "install_forge_loader" : "install_neoforge_loader";
-      const result = await invoke<{loader:string;version_id:string;message:string}>(command, {
+      const result = await invoke<{loader:string;version_id:string;message:string;java_major?:number}>(command, {
         minecraftVersion: selectedVersion,
         loaderVersion: loaderVersion.trim() || "latest"
       });
       setInstalledVersions(old => old.includes(result.version_id) ? old : [...old, result.version_id]);
       setSelectedVersion(result.version_id);
+      if (result.java_major) setRequiredJavaMajor(result.java_major);
       setModMessage(result.message + " Profil : " + result.version_id);
     } catch (e) { setModMessage("Échec du loader : " + String(e)); }
     finally { setInstallingMod(false); }
