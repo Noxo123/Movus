@@ -24,6 +24,7 @@ pub fn detect_java() -> Option<JavaInfo> {
 pub enum LaunchError {
     #[error("Installation introuvable : {0}")] Missing(String),
     #[error("Impossible de démarrer Java : {0}")] Io(#[from] std::io::Error),
+    #[error("Téléchargement Java : {0}")] Network(#[from] reqwest::Error),
     #[error("Métadonnées invalides : {0}")] Json(#[from] serde_json::Error),
     #[error("Archive native invalide : {0}")] Zip(#[from] zip::result::ZipError),
 }
@@ -173,4 +174,51 @@ fn extract_natives(jar: &Path, target: &Path) -> Result<(), LaunchError> {
         std::io::copy(&mut file, &mut output)?;
     }
     Ok(())
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RuntimeInstallResult { pub major: u32, pub executable: String }
+
+pub async fn install_java_runtime(root: &Path, major: u32) -> Result<RuntimeInstallResult, LaunchError> {
+    let destination = root.join(format!("temurin-{major}"));
+    if let Some(java) = find_java(&destination) {
+        return Ok(RuntimeInstallResult { major, executable: java.to_string_lossy().to_string() });
+    }
+    tokio::fs::create_dir_all(&destination).await?;
+    let url = format!("https://api.adoptium.net/v3/binary/latest/{major}/ga/windows/x64/jre/hotspot/normal/eclipse?project=jdk");
+    let bytes = reqwest::Client::builder().user_agent("MovusLauncher/0.2.0").build()?
+        .get(url).send().await?.error_for_status()?.bytes().await?.to_vec();
+    let target = destination.clone();
+    tokio::task::spawn_blocking(move || -> Result<(), LaunchError> {
+        let mut archive = ZipArchive::new(Cursor::new(bytes))?;
+        for i in 0..archive.len() {
+            let mut file = archive.by_index(i)?;
+            let Some(relative) = file.enclosed_name().map(Path::to_path_buf) else { continue; };
+            let output = target.join(relative);
+            if file.is_dir() {
+                fs::create_dir_all(&output)?;
+            } else {
+                if let Some(parent) = output.parent() { fs::create_dir_all(parent)?; }
+                let mut out = fs::File::create(output)?;
+                std::io::copy(&mut file, &mut out)?;
+            }
+        }
+        Ok(())
+    }).await.map_err(|e| LaunchError::Missing(e.to_string()))??;
+    let java = find_java(&destination).ok_or_else(|| LaunchError::Missing("Java a été extrait mais java.exe est introuvable.".into()))?;
+    Ok(RuntimeInstallResult { major, executable: java.to_string_lossy().to_string() })
+}
+
+fn find_java(root: &Path) -> Option<PathBuf> {
+    if !root.exists() { return None; }
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(dir) = pending.pop() {
+        let entries = fs::read_dir(dir).ok()?;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() { pending.push(path); }
+            else if path.file_name().and_then(|n| n.to_str()) == Some("java.exe") { return Some(path); }
+        }
+    }
+    None
 }
