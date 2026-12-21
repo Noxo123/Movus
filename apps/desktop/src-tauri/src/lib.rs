@@ -12,7 +12,11 @@ pub fn run() {
             commands::install_minecraft_version,
             commands::detect_java_runtime,
             commands::launch_minecraft,
-            commands::install_java_runtime
+            commands::install_java_runtime,
+            commands::repair_minecraft_version,
+            commands::install_fabric_loader,
+            commands::install_forge_loader,
+            commands::install_neoforge_loader
         ])
         .run(tauri::generate_context!())
         .expect("error while running Movus");
