@@ -35,8 +35,20 @@ pub async fn launch_client(
 ) -> Result<Child, LaunchError> {
     let json = version_dir.join(format!("{version_id}.json"));
     if !json.is_file() { return Err(LaunchError::Missing(version_id.into())); }
-    let metadata: serde_json::Value = serde_json::from_slice(&tokio::fs::read(&json).await?)?;
+    let mut metadata: serde_json::Value = serde_json::from_slice(&tokio::fs::read(&json).await?)?;
     let root = version_dir.parent().unwrap_or(version_dir);
+    if let Some(parent_id) = metadata.get("inheritsFrom").and_then(|v| v.as_str()) {
+        let parent_json = root.join("versions").join(parent_id).join(format!("{parent_id}.json"));
+        if parent_json.is_file() {
+            let parent: serde_json::Value = serde_json::from_slice(&tokio::fs::read(parent_json).await?)?;
+            let mut libraries = parent.get("libraries").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+            libraries.extend(metadata.get("libraries").and_then(|v| v.as_array()).cloned().unwrap_or_default());
+            metadata["libraries"] = serde_json::Value::Array(libraries);
+            for key in ["assets", "assetIndex", "arguments", "minecraftArguments", "javaVersion"] {
+                if metadata.get(key).is_none() { if let Some(value) = parent.get(key) { metadata[key] = value.clone(); } }
+            }
+        }
+    }
     let mut jar = version_dir.join(format!("{version_id}.jar"));
     if !jar.is_file() {
         if let Some(parent_id) = metadata.get("inheritsFrom").and_then(|v| v.as_str()) {
