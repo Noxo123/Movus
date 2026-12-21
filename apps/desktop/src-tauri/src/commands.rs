@@ -108,3 +108,12 @@ pub async fn launch_minecraft(
     ).await.map_err(|e| e.to_string())?;
     child.id().ok_or("Java a démarré mais son identifiant de processus est indisponible.".into())
 }
+
+#[tauri::command]
+pub async fn install_java_runtime(app: AppHandle, major: u32) -> Result<movus_launcher::RuntimeInstallResult, String> {
+    if !matches!(major, 8 | 17 | 21 | 25) {
+        return Err("Version Java non prise en charge par l'installateur Movus. Choisis 8, 17, 21 ou 25.".into());
+    }
+    let root = app.path().app_data_dir().map_err(|e| e.to_string())?.join("runtimes");
+    movus_launcher::install_java_runtime(&root, major).await.map_err(|e| e.to_string())
+}
