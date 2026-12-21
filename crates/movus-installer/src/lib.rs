@@ -44,7 +44,7 @@ struct Downloads { client: Option<Artifact> }
 #[derive(Debug, Deserialize, Serialize, Clone)]
 struct Artifact { url: String, sha1: Option<String>, size: Option<u64> }
 #[derive(Debug, Deserialize, Serialize)]
-struct Library { downloads: Option<LibraryDownloads>, rules: Option<Vec<Rule>>, natives: Option<std::collections::HashMap<String, String>> }
+struct Library { name: Option<String>, url: Option<String>, downloads: Option<LibraryDownloads>, rules: Option<Vec<Rule>>, natives: Option<std::collections::HashMap<String, String>> }
 #[derive(Debug, Deserialize, Serialize)]
 struct LibraryDownloads { artifact: Option<LibraryArtifact>, classifiers: Option<std::collections::HashMap<String, LibraryArtifact>> }
 #[derive(Debug, Deserialize, Serialize)]
@@ -115,6 +115,27 @@ pub async fn install_vanilla(version_id: &str, root: &Path) -> Result<InstallRes
     if let Some(libraries) = &metadata.libraries {
         for lib in libraries {
             if !allowed_on_windows(lib.rules.as_deref()) { continue; }
+            if lib.downloads.as_ref().and_then(|d| d.artifact.as_ref()).is_none() {
+                if let Some(name) = &lib.name {
+                    let parts: Vec<&str> = name.split(':').collect();
+                    if parts.len() >= 3 {
+                        let group = parts[0].replace('.', "/");
+                        let artifact = parts[1];
+                        let version = parts[2];
+                        let classifier = parts.get(3).map(|s| format!("-{s}")).unwrap_or_default();
+                        let relative = format!("{group}/{artifact}/{version}/{artifact}-{version}{classifier}.jar");
+                        let base_url = lib.url.as_deref().unwrap_or("https://libraries.minecraft.net/");
+                        let url = format!("{}{relative}", if base_url.ends_with('/') { base_url.to_owned() } else { format!("{base_url}/") });
+                        let path = libraries_dir.join(&relative);
+                        let client = client.clone();
+                        let sem = semaphore.clone();
+                        tasks.push(tokio::spawn(async move {
+                            let _permit = sem.acquire_owned().await.map_err(|e| InstallerError::Invalid(e.to_string()))?;
+                            download_checked(&client, &url, &path, None).await
+                        }));
+                    }
+                }
+            }
             if let Some(downloads) = &lib.downloads {
                 if let Some(a) = &downloads.artifact {
                     let path = libraries_dir.join(&a.path);
