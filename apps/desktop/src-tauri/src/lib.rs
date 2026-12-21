@@ -10,7 +10,8 @@ pub fn run() {
             commands::complete_microsoft_login,
             commands::list_minecraft_versions,
             commands::install_minecraft_version,
-            commands::detect_java_runtime
+            commands::detect_java_runtime,
+            commands::launch_minecraft
         ])
         .run(tauri::generate_context!())
         .expect("error while running Movus");
