@@ -124,3 +124,29 @@ pub async fn install_java_runtime(app: AppHandle, major: u32) -> Result<movus_la
     let root = app.path().app_data_dir().map_err(|e| e.to_string())?.join("runtimes");
     movus_launcher::install_java_runtime(&root, major).await.map_err(|e| e.to_string())
 }
+
+#[tauri::command]
+pub async fn repair_minecraft_version(app: AppHandle, version_id: String) -> Result<movus_installer::InstallResult, String> {
+    let root = app.path().app_data_dir().map_err(|e| e.to_string())?.join("minecraft");
+    movus_installer::install_vanilla(&version_id, &root).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn install_fabric_loader(app: AppHandle, minecraft_version: String, loader_version: String) -> Result<movus_mods::ModInstallResult, String> {
+    let root = app.path().app_data_dir().map_err(|e| e.to_string())?.join("minecraft");
+    movus_mods::install_fabric(&minecraft_version, &loader_version, &root).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn install_forge_loader(app: AppHandle, minecraft_version: String, loader_version: String) -> Result<movus_mods::ModInstallResult, String> {
+    let root = app.path().app_data_dir().map_err(|e| e.to_string())?.join("minecraft");
+    let java = movus_launcher::detect_java().ok_or("Installe d'abord Java pour lancer l'installateur Forge.")?;
+    movus_mods::install_forge(&minecraft_version, &loader_version, &root, std::path::Path::new(&java.executable)).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn install_neoforge_loader(app: AppHandle, minecraft_version: String, loader_version: String) -> Result<movus_mods::ModInstallResult, String> {
+    let root = app.path().app_data_dir().map_err(|e| e.to_string())?.join("minecraft");
+    let java = movus_launcher::detect_java().ok_or("Installe d'abord Java pour lancer l'installateur NeoForge.")?;
+    movus_mods::install_neoforge(&minecraft_version, &loader_version, &root, std::path::Path::new(&java.executable)).await.map_err(|e| e.to_string())
+}
