@@ -24,6 +24,7 @@ pub struct DeviceLoginInfo {
 pub async fn begin_microsoft_login() -> Result<DeviceLoginInfo, String> {
     let client_id = std::env::var("MOVUS_MICROSOFT_CLIENT_ID").map_err(|_| "Client ID manquant. Définis MOVUS_MICROSOFT_CLIENT_ID dans ton environnement Windows.".to_string())?;
     let code = movus_auth::begin_device_login(&client_id).await.map_err(|e| e.to_string())?;
+    let _ = std::process::Command::new("cmd").args(["/C", "start", "", "https://microsoft.com/devicelogin"]).spawn();
     Ok(DeviceLoginInfo {
         user_code: code.user_code,
         verification_uri: code.verification_uri,
