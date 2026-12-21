@@ -44,7 +44,7 @@ pub async fn launch_client(
             let mut libraries = parent.get("libraries").and_then(|v| v.as_array()).cloned().unwrap_or_default();
             libraries.extend(metadata.get("libraries").and_then(|v| v.as_array()).cloned().unwrap_or_default());
             metadata["libraries"] = serde_json::Value::Array(libraries);
-            for key in ["assets", "assetIndex", "arguments", "minecraftArguments", "javaVersion"] {
+            for key in ["assets", "assetIndex", "arguments", "minecraftArguments", "javaVersion", "logging"] {
                 if metadata.get(key).is_none() { if let Some(value) = parent.get(key) { metadata[key] = value.clone(); } }
             }
         }
@@ -83,6 +83,7 @@ pub async fn launch_client(
     let cp = classpath.join(";");
     let main_class = metadata.get("mainClass").and_then(|v| v.as_str()).unwrap_or("net.minecraft.client.main.Main");
     let assets_index = metadata.get("assets").and_then(|v| v.as_str()).unwrap_or("legacy");
+    let log_config = metadata.pointer("/logging/client/file/id").and_then(|v| v.as_str()).map(|id| assets_dir.join("log_configs").join(id).to_string_lossy().to_string()).unwrap_or_default();
     let replacements = [
         ("${natives_directory}", natives_dir.to_string_lossy().to_string()),
         ("${launcher_name}", "Movus".into()),
@@ -101,6 +102,7 @@ pub async fn launch_client(
         ("${version_type}", "Movus".into()),
         ("${clientid}", "".into()),
         ("${auth_xuid}", "".into()),
+        ("${path}", log_config),
     ];
 
     let mut command = Command::new(java);
