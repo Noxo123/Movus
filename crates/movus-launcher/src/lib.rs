@@ -7,8 +7,9 @@ use zip::ZipArchive;
 pub struct JavaInfo { pub executable: String, pub major: Option<u32> }
 
 pub fn detect_java() -> Option<JavaInfo> {
+    let path_env = std::env::var_os("PATH").unwrap_or_default();
     let candidates = std::env::var_os("JAVA_HOME").map(|v| PathBuf::from(v).join("bin").join("java.exe"))
-        .into_iter().chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).map(|p| p.join("java.exe")));
+        .into_iter().chain(std::env::split_paths(&path_env).map(|p| p.join("java.exe")));
     for path in candidates {
         if path.is_file() {
             let Ok(output) = std::process::Command::new(&path).arg("-version").output() else { continue; };
@@ -234,7 +235,7 @@ pub async fn install_java_runtime(root: &Path, major: u32) -> Result<RuntimeInst
         let mut archive = ZipArchive::new(Cursor::new(bytes))?;
         for i in 0..archive.len() {
             let mut file = archive.by_index(i)?;
-            let Some(relative) = file.enclosed_name().map(Path::to_path_buf) else { continue; };
+            let Some(relative) = file.enclosed_name() else { continue; };
             let output = target.join(relative);
             if file.is_dir() {
                 fs::create_dir_all(&output)?;
