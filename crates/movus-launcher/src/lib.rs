@@ -87,6 +87,14 @@ pub async fn launch_client(
                         if native_jar.is_file() { extract_natives(&native_jar, &natives_dir)?; }
                     }
                 }
+            } else if let Some(name) = library.get("name").and_then(|v| v.as_str()) {
+                if let Some(relative) = legacy_maven_path(name) {
+                    let legacy_jar = libraries_dir.join(relative);
+                    if legacy_jar.is_file() {
+                        if name.contains("natives-windows") { extract_natives(&legacy_jar, &natives_dir)?; }
+                        else if !library.pointer("/downloads/artifact/path").is_some() { classpath.push(legacy_jar.to_string_lossy().to_string()); }
+                    }
+                }
             }
         }
     }
@@ -267,4 +275,14 @@ fn parse_java_major(text: &str) -> Option<u32> {
     let mut parts = version.split('.');
     let first = parts.next()?.parse::<u32>().ok()?;
     if first == 1 { parts.next()?.parse().ok() } else { Some(first) }
+}
+
+fn legacy_maven_path(coordinate: &str) -> Option<String> {
+    let parts: Vec<&str> = coordinate.split(':').collect();
+    if parts.len() < 3 { return None; }
+    let group = parts[0].replace('.', "/");
+    let artifact = parts[1];
+    let version = parts[2];
+    let classifier = parts.get(3).map(|s| format!("-{s}")).unwrap_or_default();
+    Some(format!("{group}/{artifact}/{version}/{artifact}-{version}{classifier}.jar"))
 }
