@@ -149,13 +149,15 @@ pub async fn install_fabric_loader(app: AppHandle, minecraft_version: String, lo
 #[tauri::command]
 pub async fn install_forge_loader(app: AppHandle, minecraft_version: String, loader_version: String) -> Result<movus_mods::ModInstallResult, String> {
     let root = app.path().app_data_dir().map_err(|e| e.to_string())?.join("minecraft");
-    let java = movus_launcher::detect_java().ok_or("Installe d'abord Java pour lancer l'installateur Forge.")?;
+    let runtimes = app.path().app_data_dir().map_err(|e| e.to_string())?.join("runtimes");
+    let java = movus_launcher::detect_java_in(&runtimes).or_else(movus_launcher::detect_java).ok_or("Installe d'abord Java pour lancer l'installateur Forge.")?;
     movus_mods::install_forge(&minecraft_version, &loader_version, &root, std::path::Path::new(&java.executable)).await.map_err(|e| e.to_string())
 }
 
 #[tauri::command]
 pub async fn install_neoforge_loader(app: AppHandle, minecraft_version: String, loader_version: String) -> Result<movus_mods::ModInstallResult, String> {
     let root = app.path().app_data_dir().map_err(|e| e.to_string())?.join("minecraft");
-    let java = movus_launcher::detect_java().ok_or("Installe d'abord Java pour lancer l'installateur NeoForge.")?;
+    let runtimes = app.path().app_data_dir().map_err(|e| e.to_string())?.join("runtimes");
+    let java = movus_launcher::detect_java_in(&runtimes).or_else(movus_launcher::detect_java).ok_or("Installe d'abord Java pour lancer l'installateur NeoForge.")?;
     movus_mods::install_neoforge(&minecraft_version, &loader_version, &root, std::path::Path::new(&java.executable)).await.map_err(|e| e.to_string())
 }
