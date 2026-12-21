@@ -11,7 +11,8 @@ pub fn run() {
             commands::list_minecraft_versions,
             commands::install_minecraft_version,
             commands::detect_java_runtime,
-            commands::launch_minecraft
+            commands::launch_minecraft,
+            commands::install_java_runtime
         ])
         .run(tauri::generate_context!())
         .expect("error while running Movus");
