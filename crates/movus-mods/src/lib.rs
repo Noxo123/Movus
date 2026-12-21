@@ -1,5 +1,5 @@
 use serde_json::Value;
-use std::{path::{Path, PathBuf}, process::Command};
+use std::{path::Path, process::Command};
 use tokio::fs;
 
 #[derive(Debug, thiserror::Error)]
@@ -22,9 +22,16 @@ pub struct ModInstallResult {
 
 pub async fn install_fabric(mc: &str, loader: &str, root: &Path) -> Result<ModInstallResult, ModError> {
     movus_installer::install_vanilla(mc, root).await.map_err(|e| ModError::Installer(e.to_string()))?;
-    let endpoint = format!("https://meta.fabricmc.net/v2/versions/loader/{mc}/{loader}/profile/json");
     let client = reqwest::Client::builder().user_agent("MovusLauncher/0.2.0").build()?;
-    let mut profile: Value = client.get(endpoint).send().await?.error_for_status()?.json().await?;
+    let loader_version = if loader == "latest" {
+        let available: Value = client.get(format!("https://meta.fabricmc.net/v2/versions/loader/{mc}"))
+            .send().await?.error_for_status()?.json().await?;
+        available.as_array().and_then(|items| items.first())
+            .and_then(|item| item.pointer("/loader/version")).and_then(Value::as_str)
+            .ok_or_else(|| ModError::Installer("Aucune version Fabric disponible pour cette version de Minecraft.".into()))?.to_owned()
+    } else { loader.to_owned() };
+    let endpoint = format!("https://meta.fabricmc.net/v2/versions/loader/{mc}/{loader_version}/profile/json");
+    let profile: Value = client.get(endpoint).send().await?.error_for_status()?.json().await?;
     let id = profile.get("id").and_then(Value::as_str).ok_or_else(|| ModError::Installer("ID du profil Fabric absent".into()))?.to_owned();
     let base_path = root.join("versions").join(mc).join(format!("{mc}.json"));
     let base: Value = serde_json::from_slice(&fs::read(base_path).await?)?;
