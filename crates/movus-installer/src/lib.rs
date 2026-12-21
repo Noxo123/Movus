@@ -211,7 +211,7 @@ pub async fn install_vanilla(version_id: &str, root: &Path) -> Result<InstallRes
         client_jar: jar_path.to_string_lossy().to_string(),
         libraries_downloaded,
         assets_downloaded,
-        java_major: metadata.java_version.map(|j| j.major_version),
+        java_major: Some(infer_java_major(version_id, metadata.java_version.map(|j| j.major_version))),
     })
 }
 
@@ -248,4 +248,16 @@ async fn download_checked(client: &reqwest::Client, url: &str, path: &Path, expe
     if path.exists() { fs::remove_file(path).await?; }
     fs::rename(temp, path).await?;
     Ok(())
+}
+
+pub fn infer_java_major(version_id: &str, declared: Option<u32>) -> u32 {
+    if let Some(major) = declared { return major; }
+    let parts: Vec<&str> = version_id.split('.').collect();
+    if parts.first() == Some(&"1") {
+        match parts.get(1).and_then(|v| v.parse::<u32>().ok()).unwrap_or(0) {
+            17 => 16,
+            18..=20 => 17,
+            _ => 8,
+        }
+    } else { 21 }
 }
