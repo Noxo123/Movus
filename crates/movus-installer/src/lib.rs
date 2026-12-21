@@ -1,1 +1,201 @@
-//! Official Minecraft manifests, metadata, libraries, assets and verification.
+use futures_util::stream::{FuturesUnordered, StreamExt};
+use serde::{Deserialize, Serialize};
+use sha1::{Digest, Sha1};
+use std::{path::{Path, PathBuf}, sync::Arc};
+use tokio::{fs, io::AsyncWriteExt, sync::Semaphore};
+
+const MANIFEST_URL: &str = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VersionSummary {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub url: String,
+    pub time: Option<String>,
+    #[serde(rename = "releaseTime")]
+    pub release_time: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct VersionManifest { versions: Vec<VersionSummary> }
+
+#[derive(Debug, Deserialize)]
+struct VersionMetadata {
+    id: String,
+    downloads: Option<Downloads>,
+    libraries: Option<Vec<Library>>,
+    asset_index: Option<AssetIndex>,
+    assets: Option<String>,
+    main_class: Option<String>,
+    #[serde(default)]
+    arguments: Arguments,
+    #[serde(rename = "minecraftArguments")]
+    minecraft_arguments: Option<String>,
+    #[serde(rename = "javaVersion")]
+    java_version: Option<JavaVersion>,
+}
+
+#[derive(Debug, Deserialize)]
+struct Downloads { client: Option<Artifact> }
+#[derive(Debug, Deserialize, Clone)]
+struct Artifact { url: String, sha1: Option<String>, size: Option<u64> }
+#[derive(Debug, Deserialize)]
+struct Library { downloads: Option<LibraryDownloads>, rules: Option<Vec<Rule>> }
+#[derive(Debug, Deserialize)]
+struct LibraryDownloads { artifact: Option<LibraryArtifact> }
+#[derive(Debug, Deserialize)]
+struct LibraryArtifact { path: String, url: String, sha1: Option<String>, size: Option<u64> }
+#[derive(Debug, Deserialize)]
+struct AssetIndex { id: String, url: String, sha1: Option<String> }
+#[derive(Debug, Deserialize, Default)]
+struct Arguments { jvm: Option<Vec<serde_json::Value>>, game: Option<Vec<serde_json::Value>> }
+#[derive(Debug, Deserialize)]
+struct JavaVersion { #[serde(rename = "majorVersion")] major_version: u32 }
+#[derive(Debug, Deserialize)]
+struct Rule { action: String, os: Option<RuleOs> }
+#[derive(Debug, Deserialize)]
+struct RuleOs { name: Option<String>, arch: Option<String> }
+
+#[derive(Debug, Clone, Serialize)]
+pub struct InstallResult {
+    pub version_id: String,
+    pub game_dir: String,
+    pub client_jar: String,
+    pub libraries_downloaded: usize,
+    pub assets_downloaded: usize,
+    pub java_major: Option<u32>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum InstallerError {
+    #[error("Réseau : {0}")] Network(#[from] reqwest::Error),
+    #[error("Fichier : {0}")] Io(#[from] std::io::Error),
+    #[error("JSON : {0}")] Json(#[from] serde_json::Error),
+    #[error("Version inconnue : {0}")] UnknownVersion(String),
+    #[error("Le manifeste ne contient pas de client pour cette version")] MissingClient,
+    #[error("Téléchargement invalide : {0}")] Integrity(String),
+    #[error("Métadonnées invalides : {0}")] Invalid(String),
+}
+
+pub async fn list_versions() -> Result<Vec<VersionSummary>, InstallerError> {
+    let client = reqwest::Client::builder().user_agent("MovusLauncher/0.2.0").build()?;
+    let manifest: VersionManifest = client.get(MANIFEST_URL).send().await?.error_for_status()?.json().await?;
+    Ok(manifest.versions)
+}
+
+pub async fn install_vanilla(version_id: &str, root: &Path) -> Result<InstallResult, InstallerError> {
+    let versions = list_versions().await?;
+    let version = versions.iter().find(|v| v.id == version_id)
+        .ok_or_else(|| InstallerError::UnknownVersion(version_id.to_owned()))?;
+    let client = reqwest::Client::builder().user_agent("MovusLauncher/0.2.0").build()?;
+    let metadata: VersionMetadata = client.get(&version.url).send().await?.error_for_status()?.json().await?;
+    if metadata.id != version_id { return Err(InstallerError::Invalid("L'identifiant des métadonnées ne correspond pas.".into())); }
+    let base = root.join("versions").join(version_id);
+    fs::create_dir_all(&base).await?;
+    let client_artifact = metadata.downloads.as_ref().and_then(|d| d.client.as_ref()).ok_or(InstallerError::MissingClient)?;
+    let jar_path = base.join(format!("{version_id}.jar"));
+    download_checked(&client, &client_artifact.url, &jar_path, client_artifact.sha1.as_deref()).await?;
+    let json_path = base.join(format!("{version_id}.json"));
+    fs::write(&json_path, serde_json::to_vec_pretty(&metadata)?).await?;
+
+    let libraries_dir = root.join("libraries");
+    let semaphore = Arc::new(Semaphore::new(8));
+    let mut tasks = FuturesUnordered::new();
+    if let Some(libraries) = &metadata.libraries {
+        for lib in libraries {
+            if !allowed_on_windows(lib.rules.as_deref()) { continue; }
+            if let Some(a) = lib.downloads.as_ref().and_then(|d| d.artifact.as_ref()) {
+                let path = libraries_dir.join(&a.path);
+                let url = a.url.clone();
+                let hash = a.sha1.clone();
+                let client = client.clone();
+                let sem = semaphore.clone();
+                tasks.push(tokio::spawn(async move {
+                    let _permit = sem.acquire_owned().await.map_err(|e| InstallerError::Invalid(e.to_string()))?;
+                    download_checked(&client, &url, &path, hash.as_deref()).await
+                }));
+            }
+        }
+    }
+    let mut libraries_downloaded = 0;
+    while let Some(result) = tasks.next().await {
+        result.map_err(|e| InstallerError::Invalid(e.to_string()))??;
+        libraries_downloaded += 1;
+    }
+
+    let mut assets_downloaded = 0;
+    if let Some(index) = &metadata.asset_index {
+        let indexes = root.join("assets").join("indexes");
+        fs::create_dir_all(&indexes).await?;
+        let index_path = indexes.join(format!("{}.json", index.id));
+        download_checked(&client, &index.url, &index_path, index.sha1.as_deref()).await?;
+        #[derive(Deserialize)]
+        struct AssetIndexFile { objects: std::collections::HashMap<String, AssetObject> }
+        #[derive(Deserialize)]
+        struct AssetObject { hash: String, size: Option<u64> }
+        let index_data: AssetIndexFile = serde_json::from_slice(&fs::read(index_path).await?)?;
+        let objects = Arc::new(index_data.objects.into_values().collect::<Vec<_>>());
+        let mut asset_tasks = FuturesUnordered::new();
+        for object in objects.iter() {
+            if object.hash.len() < 2 { continue; }
+            let relative = format!("{}/{}", &object.hash[..2], object.hash);
+            let path = root.join("assets").join("objects").join(&relative);
+            let url = format!("https://resources.download.minecraft.net/{relative}");
+            let hash = object.hash.clone();
+            let client = client.clone();
+            let sem = semaphore.clone();
+            asset_tasks.push(tokio::spawn(async move {
+                let _permit = sem.acquire_owned().await.map_err(|e| InstallerError::Invalid(e.to_string()))?;
+                download_checked(&client, &url, &path, Some(&hash)).await
+            }));
+        }
+        while let Some(result) = asset_tasks.next().await {
+            result.map_err(|e| InstallerError::Invalid(e.to_string()))??;
+            assets_downloaded += 1;
+        }
+    }
+
+    Ok(InstallResult {
+        version_id: metadata.id,
+        game_dir: root.to_string_lossy().to_string(),
+        client_jar: jar_path.to_string_lossy().to_string(),
+        libraries_downloaded,
+        assets_downloaded,
+        java_major: metadata.java_version.map(|j| j.major_version),
+    })
+}
+
+fn allowed_on_windows(rules: Option<&[Rule]>) -> bool {
+    let Some(rules) = rules else { return true; };
+    let mut allowed = false;
+    for rule in rules {
+        let matches = rule.os.as_ref().map(|os| os.name.as_deref().map(|n| n == "windows").unwrap_or(true)).unwrap_or(true);
+        if matches { allowed = rule.action == "allow"; }
+    }
+    allowed
+}
+
+async fn download_checked(client: &reqwest::Client, url: &str, path: &Path, expected_sha1: Option<&str>) -> Result<(), InstallerError> {
+    if let Some(parent) = path.parent() { fs::create_dir_all(parent).await?; }
+    if path.exists() {
+        if let Some(expected) = expected_sha1 {
+            let bytes = fs::read(path).await?;
+            let actual = hex::encode(Sha1::digest(&bytes));
+            if actual.eq_ignore_ascii_case(expected) { return Ok(()); }
+        } else { return Ok(()); }
+    }
+    let response = client.get(url).send().await?.error_for_status()?;
+    let bytes = response.bytes().await?;
+    if let Some(expected) = expected_sha1 {
+        let actual = hex::encode(Sha1::digest(&bytes));
+        if !actual.eq_ignore_ascii_case(expected) { return Err(InstallerError::Integrity(url.to_owned())); }
+    }
+    let temp = PathBuf::from(format!("{}.part", path.to_string_lossy()));
+    let mut file = fs::File::create(&temp).await?;
+    file.write_all(&bytes).await?;
+    file.flush().await?;
+    drop(file);
+    fs::rename(temp, path).await?;
+    Ok(())
+}
