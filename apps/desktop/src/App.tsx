@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { FormEvent } from "react";
 import { Blocks, Download, Gamepad2, HardDrive, Home, Settings, ShieldCheck, UserRound, ChevronDown, Play, Plus, Trash2, Monitor, Menu, X, LogIn, UserPlus, Film, FolderOpen, AlertCircle, CheckCircle2 } from "lucide-react";
 
 type Page = "home" | "installations" | "accounts" | "settings";
@@ -18,7 +19,7 @@ export default function App() {
   const [page, setPage] = useState<Page>("home");
   const [mobileNav, setMobileNav] = useState(false);
   const [profiles, setProfiles] = useState<Profile[]>(() => read("movus.profiles", []));
-  const [activeId, setActiveId] = useState<string | null>(() => read("movus.activeProfile", null));
+  const [activeId, setActiveId] = useState<string | null>(() => read<string | null>("movus.activeProfile", null));
   const [prefs, setPrefs] = useState<Preferences>(() => read("movus.preferences", { ram: 4, backgroundEnabled: true, reduceMotion: false }));
   const [profileName, setProfileName] = useState("");
   const [profileError, setProfileError] = useState("");
@@ -32,7 +33,7 @@ export default function App() {
 
   const activeProfile = useMemo(() => profiles.find(p => p.id === activeId) ?? null, [profiles, activeId]);
   const changePref = <K extends keyof Preferences>(key: K, value: Preferences[K]) => setPrefs(old => ({ ...old, [key]: value }));
-  function addOfflineProfile(event: React.FormEvent) {
+  function addOfflineProfile(event: FormEvent) {
     event.preventDefault();
     const name = profileName.trim();
     if (!/^[A-Za-z0-9_]{3,16}$/.test(name)) { setProfileError("Le pseudo doit contenir 3 à 16 caractères : lettres, chiffres ou _."); return; }
