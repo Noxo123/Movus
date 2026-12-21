@@ -43,9 +43,9 @@ struct Downloads { client: Option<Artifact> }
 #[derive(Debug, Deserialize, Serialize, Clone)]
 struct Artifact { url: String, sha1: Option<String>, size: Option<u64> }
 #[derive(Debug, Deserialize, Serialize)]
-struct Library { downloads: Option<LibraryDownloads>, rules: Option<Vec<Rule>> }
+struct Library { downloads: Option<LibraryDownloads>, rules: Option<Vec<Rule>>, natives: Option<std::collections::HashMap<String, String>> }
 #[derive(Debug, Deserialize, Serialize)]
-struct LibraryDownloads { artifact: Option<LibraryArtifact> }
+struct LibraryDownloads { artifact: Option<LibraryArtifact>, classifiers: Option<std::collections::HashMap<String, LibraryArtifact>> }
 #[derive(Debug, Deserialize, Serialize)]
 struct LibraryArtifact { path: String, url: String, sha1: Option<String>, size: Option<u64> }
 #[derive(Debug, Deserialize, Serialize)]
@@ -107,16 +107,34 @@ pub async fn install_vanilla(version_id: &str, root: &Path) -> Result<InstallRes
     if let Some(libraries) = &metadata.libraries {
         for lib in libraries {
             if !allowed_on_windows(lib.rules.as_deref()) { continue; }
-            if let Some(a) = lib.downloads.as_ref().and_then(|d| d.artifact.as_ref()) {
-                let path = libraries_dir.join(&a.path);
-                let url = a.url.clone();
-                let hash = a.sha1.clone();
-                let client = client.clone();
-                let sem = semaphore.clone();
-                tasks.push(tokio::spawn(async move {
-                    let _permit = sem.acquire_owned().await.map_err(|e| InstallerError::Invalid(e.to_string()))?;
-                    download_checked(&client, &url, &path, hash.as_deref()).await
-                }));
+            if let Some(downloads) = &lib.downloads {
+                if let Some(a) = &downloads.artifact {
+                    let path = libraries_dir.join(&a.path);
+                    let url = a.url.clone();
+                    let hash = a.sha1.clone();
+                    let client = client.clone();
+                    let sem = semaphore.clone();
+                    tasks.push(tokio::spawn(async move {
+                        let _permit = sem.acquire_owned().await.map_err(|e| InstallerError::Invalid(e.to_string()))?;
+                        download_checked(&client, &url, &path, hash.as_deref()).await
+                    }));
+                }
+                if let (Some(natives), Some(classifiers)) = (&lib.natives, &downloads.classifiers) {
+                    if let Some(native_key) = natives.get("windows") {
+                        let native_key = native_key.replace("${arch}", "64");
+                        if let Some(native) = classifiers.get(&native_key) {
+                            let path = libraries_dir.join(&native.path);
+                            let url = native.url.clone();
+                            let hash = native.sha1.clone();
+                            let client = client.clone();
+                            let sem = semaphore.clone();
+                            tasks.push(tokio::spawn(async move {
+                                let _permit = sem.acquire_owned().await.map_err(|e| InstallerError::Invalid(e.to_string()))?;
+                                download_checked(&client, &url, &path, hash.as_deref()).await
+                            }));
+                        }
+                    }
+                }
             }
         }
     }
