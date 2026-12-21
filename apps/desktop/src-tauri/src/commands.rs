@@ -51,12 +51,12 @@ pub async fn complete_microsoft_login(
         expires_in, interval, message: String::new(),
     };
     let account = movus_auth::finish_device_login(&client_id, &device).await.map_err(|e| e.to_string())?;
-    let entry = keyring::Entry::new("Movus", "minecraft-access-token").map_err(|e| format!("Credential Manager : {e}"))?;
-    entry.set_password(&account.access_token).map_err(|e| format!("Impossible de sécuriser le jeton : {e}"))?;
-    keyring::Entry::new("Movus", "minecraft-refresh-token").map_err(|e| e.to_string())?
+    let access_key = format!("minecraft-access-token-{}", account.id);
+    let refresh_key = format!("minecraft-refresh-token-{}", account.id);
+    keyring::Entry::new("Movus", &access_key).map_err(|e| format!("Credential Manager : {e}"))?
+        .set_password(&account.access_token).map_err(|e| format!("Impossible de sécuriser le jeton : {e}"))?;
+    keyring::Entry::new("Movus", &refresh_key).map_err(|e| e.to_string())?
         .set_password(&account.refresh_token).map_err(|e| format!("Impossible de sécuriser le jeton de renouvellement : {e}"))?;
-    keyring::Entry::new("Movus", "minecraft-account-id").map_err(|e| e.to_string())?
-        .set_password(&account.id).map_err(|e| e.to_string())?;
     let result = AccountInfo { id: account.id.clone(), name: account.name.clone() };
     *state.microsoft_account.lock().map_err(|e| e.to_string())? = Some(account);
     Ok(result)
@@ -109,17 +109,17 @@ pub async fn launch_minecraft(
         (digest, String::new())
     } else {
         let id = account_id.ok_or("Sélectionne un compte Microsoft officiel.")?;
-        let stored_id = keyring::Entry::new("Movus", "minecraft-account-id")
-            .map_err(|e| e.to_string())?.get_password().map_err(|_| "Compte Microsoft non enregistré dans Windows.".to_string())?;
-        if stored_id != id { return Err("Le compte Microsoft sélectionné ne correspond pas au jeton sécurisé.".into()); }
-        let refresh = keyring::Entry::new("Movus", "minecraft-refresh-token")
-            .map_err(|e| e.to_string())?.get_password().map_err(|_| "Jeton de renouvellement absent. Reconnecte ton compte.".to_string())?;
+        let refresh_key = format!("minecraft-refresh-token-{id}");
+        let refresh = keyring::Entry::new("Movus", &refresh_key)
+            .map_err(|e| e.to_string())?.get_password().map_err(|_| "Jeton de renouvellement absent pour ce compte. Reconnecte-le.".to_string())?;
         let client_id = std::env::var("MOVUS_MICROSOFT_CLIENT_ID").map_err(|_| "Client ID Microsoft manquant.".to_string())?;
         let renewed = movus_auth::refresh_minecraft_session(&client_id, &refresh).await.map_err(|e| e.to_string())?;
         if renewed.id != id { return Err("Microsoft a renvoyé un autre profil. Reconnecte le bon compte.".into()); }
-        keyring::Entry::new("Movus", "minecraft-access-token").map_err(|e| e.to_string())?
+        let access_key = format!("minecraft-access-token-{id}");
+        let refresh_key = format!("minecraft-refresh-token-{id}");
+        keyring::Entry::new("Movus", &access_key).map_err(|e| e.to_string())?
             .set_password(&renewed.access_token).map_err(|e| e.to_string())?;
-        keyring::Entry::new("Movus", "minecraft-refresh-token").map_err(|e| e.to_string())?
+        keyring::Entry::new("Movus", &refresh_key).map_err(|e| e.to_string())?
             .set_password(&renewed.refresh_token).map_err(|e| e.to_string())?;
         *state.microsoft_account.lock().map_err(|e| e.to_string())? = Some(renewed.clone());
         (id, renewed.access_token)
