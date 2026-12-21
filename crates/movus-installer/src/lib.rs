@@ -36,6 +36,7 @@ struct VersionMetadata {
     minecraft_arguments: Option<String>,
     #[serde(rename = "javaVersion")]
     java_version: Option<JavaVersion>,
+    logging: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -100,6 +101,13 @@ pub async fn install_vanilla(version_id: &str, root: &Path) -> Result<InstallRes
     download_checked(&client, &client_artifact.url, &jar_path, client_artifact.sha1.as_deref()).await?;
     let json_path = base.join(format!("{version_id}.json"));
     fs::write(&json_path, serde_json::to_vec_pretty(&metadata)?).await?;
+    if let Some(logging_file) = metadata.pointer("/logging/client/file") {
+        if let (Some(url), Some(id)) = (logging_file.get("url").and_then(|v| v.as_str()), logging_file.get("id").and_then(|v| v.as_str())) {
+            let path = root.join("assets").join("log_configs").join(id);
+            let hash = logging_file.get("sha1").and_then(|v| v.as_str());
+            download_checked(&client, url, &path, hash).await?;
+        }
+    }
 
     let libraries_dir = root.join("libraries");
     let semaphore = Arc::new(Semaphore::new(8));
