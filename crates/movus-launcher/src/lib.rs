@@ -117,6 +117,8 @@ pub async fn launch_client(
         ("${assets_index_name}", assets_index.into()),
         ("${auth_uuid}", uuid.into()),
         ("${auth_access_token}", access_token.into()),
+        ("${auth_session}", format!("token:{access_token}:{uuid}")),
+        ("${user_properties}", "{}".into()),
         ("${user_type}", if offline { "legacy".into() } else { "msa".into() }),
         ("${version_type}", "Movus".into()),
         ("${clientid}", "".into()),
