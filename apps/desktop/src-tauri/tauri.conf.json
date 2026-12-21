@@ -26,6 +26,7 @@
     "active": true,
     "targets": ["nsis", "msi"],
     "shortDescription": "Minecraft Java Edition launcher",
-    "category": "Game"
+    "category": "Game",
+    "icon": ["icons/icon.ico"]
   }
 }
