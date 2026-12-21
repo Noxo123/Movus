@@ -93,7 +93,12 @@ pub async fn launch_minecraft(
     let version_dir = root.join("versions").join(&version_id);
     let metadata_path = version_dir.join(format!("{version_id}.json"));
     let metadata: serde_json::Value = serde_json::from_slice(&tokio::fs::read(&metadata_path).await.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    let major = metadata.pointer("/javaVersion/majorVersion").and_then(|v| v.as_u64()).unwrap_or(21) as u32;
+    let major = metadata.pointer("/javaVersion/majorVersion").and_then(|v| v.as_u64())
+        .or_else(|| metadata.get("inheritsFrom").and_then(|v| v.as_str()).and_then(|parent| {
+            let path = root.join("versions").join(parent).join(format!("{parent}.json"));
+            std::fs::read(path).ok().and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+                .and_then(|base| base.pointer("/javaVersion/majorVersion").and_then(|v| v.as_u64()))
+        })).unwrap_or(21) as u32;
     let runtimes = app.path().app_data_dir().map_err(|e| e.to_string())?.join("runtimes");
     let java = movus_launcher::detect_java_in(&runtimes.join(format!("temurin-{major}")))
         .or_else(|| movus_launcher::detect_java().filter(|j| j.major == Some(major)))
