@@ -1,0 +1,27 @@
+name: Movus CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install frontend dependencies
+        working-directory: apps/desktop
+        run: npm install
+      - name: TypeScript and frontend build
+        working-directory: apps/desktop
+        run: npm run build
+      - name: Rust workspace check
+        run: cargo check --workspace --target x86_64-pc-windows-msvc
