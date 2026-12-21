@@ -32,7 +32,7 @@ export default function App() {
   const [showAccountForm, setShowAccountForm] = useState(false);
   const [officialInfo, setOfficialInfo] = useState(false);
   const [versions, setVersions] = useState<VersionSummary[]>([]);
-  const [selectedVersion, setSelectedVersion] = useState("");
+  const [selectedVersion, setSelectedVersion] = useState<string>(() => read("movus.selectedVersion", ""));
   const [versionsLoading, setVersionsLoading] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [installMessage, setInstallMessage] = useState("");
@@ -54,11 +54,12 @@ export default function App() {
   useEffect(() => { localStorage.setItem("movus.activeProfile", JSON.stringify(activeId)); }, [activeId]);
   useEffect(() => { localStorage.setItem("movus.preferences", JSON.stringify(prefs)); }, [prefs]);
   useEffect(() => { localStorage.setItem("movus.installedVersions", JSON.stringify(installedVersions)); }, [installedVersions]);
+  useEffect(() => { localStorage.setItem("movus.selectedVersion", JSON.stringify(selectedVersion)); }, [selectedVersion]);
   useEffect(() => {
     invoke<VersionSummary[]>("list_minecraft_versions").then(items => {
       setVersions(items);
       const latest = items.find(v => v.kind === "release");
-      if (latest) setSelectedVersion(latest.id);
+      if (latest && !selectedVersion) setSelectedVersion(latest.id);
     }).catch(e => setInstallMessage(String(e)));
     invoke<JavaInfo | null>("detect_java_runtime").then(setJavaInfo).catch(() => setJavaInfo(null));
   }, []);
