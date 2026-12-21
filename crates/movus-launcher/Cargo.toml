@@ -10,3 +10,4 @@ tokio.workspace = true
 thiserror.workspace = true
 
 zip = { version = "2", default-features = false, features = ["deflate"] }
+reqwest.workspace = true
