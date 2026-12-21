@@ -95,7 +95,7 @@ export default function App() {
     finally { setInstalling(false); }
   }
   async function installLoader() {
-    if (!selectedVersion) { setModMessage("Choisis d'abord une version Minecraft."); return; }
+    if (!selectedVersion || !versions.some(v => v.id === selectedVersion)) { setModMessage("Choisis d'abord une version vanilla Minecraft dans le catalogue."); return; }
     if (loaderKind !== "fabric" && (!loaderVersion.trim() || loaderVersion.trim() === "latest")) { setModMessage("Saisis la version exacte du loader Forge ou NeoForge."); return; }
     setInstallingMod(true); setModMessage("Installation du loader officiel…");
     try {
@@ -206,7 +206,7 @@ export default function App() {
 {versions.filter(v => v.kind === "snapshot").slice(0, 20).map(v => <option key={v.id} value={v.id}>{v.id} · Snapshot</option>)}
 {installedVersions.filter(id => !versions.some(v => v.id === id)).map(id => <option key={id} value={id}>{id} · Installée</option>)}
 </select>
-<div className="info-row"><Download size={18}/><div><b>{versions.length ? versions.length + " versions Mojang disponibles" : "Chargement du manifeste Mojang…"}</b><span>Catalogue officiel actualisé. <button className="text-button" onClick={refreshVersions} disabled={versionsLoading}>{versionsLoading ? "Actualisation…" : "Actualiser"}</button></span></div></div><div className="info-row"><ShieldCheck size={18}/><div><b>Fichiers officiels uniquement</b><span>Les bibliothèques et assets seront récupérés depuis les manifestes Mojang.</span></div></div><button className="primary full" disabled={!selectedVersion || installing} onClick={installSelectedVersion}><Download size={17}/> {installing ? "Installation en cours…" : "Installer " + (selectedVersion || "Minecraft")}</button>
+<div className="info-row"><Download size={18}/><div><b>{versions.length ? versions.length + " versions Mojang disponibles" : "Chargement du manifeste Mojang…"}</b><span>Catalogue officiel actualisé. <button className="text-button" onClick={refreshVersions} disabled={versionsLoading}>{versionsLoading ? "Actualisation…" : "Actualiser"}</button></span></div></div><div className="info-row"><ShieldCheck size={18}/><div><b>Fichiers officiels uniquement</b><span>Les bibliothèques et assets seront récupérés depuis les manifestes Mojang.</span></div></div><button className="primary full" disabled={!selectedVersion || !versions.some(v => v.id === selectedVersion) || installing} onClick={installSelectedVersion}><Download size={17}/> {installing ? "Installation en cours…" : "Installer " + (selectedVersion || "Minecraft")}</button>
 <button className="secondary full" disabled={!selectedVersion || installing || !versions.some(v => v.id === selectedVersion)} onClick={repairSelectedVersion}>Vérifier / réparer cette version</button>
 {installMessage && <div className="notice"><AlertCircle size={17}/><span>{installMessage}</span></div>}
 </div><div className="panel">
@@ -218,7 +218,7 @@ export default function App() {
 <label htmlFor="loader-version" style={{marginTop:16}}>Version du loader</label>
 <input id="loader-version" value={loaderVersion} onChange={e => setLoaderVersion(e.target.value)} placeholder="latest pour Fabric, version exacte pour Forge/NeoForge"/>
 <p className="hint">Installe d'abord la version Minecraft sélectionnée. Fabric utilise le profil officiel Fabric Meta. Forge et NeoForge lancent leurs installateurs officiels.</p>
-<button className="primary full" disabled={!selectedVersion || installingMod} onClick={installLoader}><Download size={16}/>{installingMod ? "Installation du loader…" : "Installer " + loaderKind}</button>
+<button className="primary full" disabled={!selectedVersion || !versions.some(v => v.id === selectedVersion) || installingMod} onClick={installLoader}><Download size={16}/>{installingMod ? "Installation du loader…" : "Installer " + loaderKind}</button>
 {modMessage && <div className="notice"><AlertCircle size={17}/><span>{modMessage}</span></div>}
 <div className="panel secondary-panel"><b>Java détecté</b><div className="info-row"><Monitor size={18}/><div><b>{javaInfo ? "Java " + (javaInfo.major ?? "?") + " détecté" : "Java non détecté"}</b><span>{javaInfo?.executable ?? "Aucun runtime Java Movus installé."}</span></div></div><button className="secondary full" onClick={installJava} disabled={installingJava}><Download size={16}/>{installingJava ? "Téléchargement de Java…" : "Installer Java " + requiredJavaMajor + " (Temurin)"}</button><b>Fonctionnalités restantes</b><div className="check-list"><span><CheckCircle2/> Profils Release et Snapshot</span><span><CheckCircle2/> Fabric, Forge, NeoForge et Quilt</span><span><CheckCircle2/> Réparation et vérification des fichiers</span><span><CheckCircle2/> Journaux et rapports de crash</span></div></div></div>}
       {page === "accounts" && <div className="content narrow"><div className="eyebrow muted">IDENTITÉ DU JOUEUR</div><h1 className="page-title">Comptes & profils</h1><p className="page-lead">Gère ton compte Microsoft officiel ou crée un profil local hors ligne.</p>
