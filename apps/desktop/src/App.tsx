@@ -39,6 +39,10 @@ export default function App() {
   const [javaInfo, setJavaInfo] = useState<JavaInfo | null>(null);
   const [requiredJavaMajor, setRequiredJavaMajor] = useState(21);
   const [installingJava, setInstallingJava] = useState(false);
+  const [loaderKind, setLoaderKind] = useState("fabric");
+  const [loaderVersion, setLoaderVersion] = useState("latest");
+  const [installingMod, setInstallingMod] = useState(false);
+  const [modMessage, setModMessage] = useState("");
   const [deviceLogin, setDeviceLogin] = useState<DeviceLogin | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
@@ -79,6 +83,21 @@ export default function App() {
       setInstalledVersions(old => old.includes(result.version_id) ? old : [...old, result.version_id]);
     } catch (e) { setInstallMessage("Échec : " + String(e)); }
     finally { setInstalling(false); }
+  }
+  async function installLoader() {
+    if (!selectedVersion) { setModMessage("Choisis d'abord une version Minecraft."); return; }
+    setInstallingMod(true); setModMessage("Installation du loader officiel…");
+    try {
+      const command = loaderKind === "fabric" ? "install_fabric_loader" : loaderKind === "forge" ? "install_forge_loader" : "install_neoforge_loader";
+      const result = await invoke<{loader:string;version_id:string;message:string}>(command, {
+        minecraftVersion: selectedVersion,
+        loaderVersion: loaderVersion.trim() || "latest"
+      });
+      setInstalledVersions(old => old.includes(result.version_id) ? old : [...old, result.version_id]);
+      setSelectedVersion(result.version_id);
+      setModMessage(result.message + " Profil : " + result.version_id);
+    } catch (e) { setModMessage("Échec du loader : " + String(e)); }
+    finally { setInstallingMod(false); }
   }
   async function installJava() {
     setInstallingJava(true);
@@ -174,10 +193,22 @@ export default function App() {
 <option value="">Sélectionner une version…</option>
 {versions.filter(v => v.kind === "release").slice(0, 40).map(v => <option key={v.id} value={v.id}>{v.id} · Release</option>)}
 {versions.filter(v => v.kind === "snapshot").slice(0, 20).map(v => <option key={v.id} value={v.id}>{v.id} · Snapshot</option>)}
+{installedVersions.filter(id => !versions.some(v => v.id === id)).map(id => <option key={id} value={id}>{id} · Installée</option>)}
 </select>
 <div className="info-row"><Download size={18}/><div><b>{versions.length ? versions.length + " versions Mojang disponibles" : "Chargement du manifeste Mojang…"}</b><span>Catalogue officiel actualisé. <button className="text-button" onClick={refreshVersions} disabled={versionsLoading}>{versionsLoading ? "Actualisation…" : "Actualiser"}</button></span></div></div><div className="info-row"><ShieldCheck size={18}/><div><b>Fichiers officiels uniquement</b><span>Les bibliothèques et assets seront récupérés depuis les manifestes Mojang.</span></div></div><button className="primary full" disabled={!selectedVersion || installing} onClick={installSelectedVersion}><Download size={17}/> {installing ? "Installation en cours…" : "Installer " + (selectedVersion || "Minecraft")}</button>
 {installMessage && <div className="notice"><AlertCircle size={17}/><span>{installMessage}</span></div>}
-</div><div className="panel secondary-panel"><b>Java détecté</b><div className="info-row"><Monitor size={18}/><div><b>{javaInfo ? "Java " + (javaInfo.major ?? "?") + " détecté" : "Java non détecté"}</b><span>{javaInfo?.executable ?? "Aucun runtime Java Movus installé."}</span></div></div><button className="secondary full" onClick={installJava} disabled={installingJava}><Download size={16}/>{installingJava ? "Téléchargement de Java…" : "Installer Java " + requiredJavaMajor + " (Temurin)"}</button><b>Fonctionnalités restantes</b><div className="check-list"><span><CheckCircle2/> Profils Release et Snapshot</span><span><CheckCircle2/> Fabric, Forge, NeoForge et Quilt</span><span><CheckCircle2/> Réparation et vérification des fichiers</span><span><CheckCircle2/> Journaux et rapports de crash</span></div></div></div>}
+</div><div className="panel">
+<div className="panel-title"><Blocks size={19}/> Mod loaders</div>
+<label htmlFor="loader-kind">Loader</label>
+<select id="loader-kind" value={loaderKind} onChange={e => setLoaderKind(e.target.value)}>
+<option value="fabric">Fabric</option><option value="forge">Forge</option><option value="neoforge">NeoForge</option>
+</select>
+<label htmlFor="loader-version" style={{marginTop:16}}>Version du loader</label>
+<input id="loader-version" value={loaderVersion} onChange={e => setLoaderVersion(e.target.value)} placeholder="latest pour Fabric, version exacte pour Forge/NeoForge"/>
+<p className="hint">Installe d'abord la version Minecraft sélectionnée. Fabric utilise le profil officiel Fabric Meta. Forge et NeoForge lancent leurs installateurs officiels.</p>
+<button className="primary full" disabled={!selectedVersion || installingMod} onClick={installLoader}><Download size={16}/>{installingMod ? "Installation du loader…" : "Installer " + loaderKind}</button>
+{modMessage && <div className="notice"><AlertCircle size={17}/><span>{modMessage}</span></div>}
+<div className="panel secondary-panel"><b>Java détecté</b><div className="info-row"><Monitor size={18}/><div><b>{javaInfo ? "Java " + (javaInfo.major ?? "?") + " détecté" : "Java non détecté"}</b><span>{javaInfo?.executable ?? "Aucun runtime Java Movus installé."}</span></div></div><button className="secondary full" onClick={installJava} disabled={installingJava}><Download size={16}/>{installingJava ? "Téléchargement de Java…" : "Installer Java " + requiredJavaMajor + " (Temurin)"}</button><b>Fonctionnalités restantes</b><div className="check-list"><span><CheckCircle2/> Profils Release et Snapshot</span><span><CheckCircle2/> Fabric, Forge, NeoForge et Quilt</span><span><CheckCircle2/> Réparation et vérification des fichiers</span><span><CheckCircle2/> Journaux et rapports de crash</span></div></div></div>}
       {page === "accounts" && <div className="content narrow"><div className="eyebrow muted">IDENTITÉ DU JOUEUR</div><h1 className="page-title">Comptes & profils</h1><p className="page-lead">Gère ton compte Microsoft officiel ou crée un profil local hors ligne.</p>
         <div className="account-choice"><div className="choice-icon official"><ShieldCheck/></div><div className="choice-copy"><b>Compte officiel Microsoft</b><span>Microsoft → Xbox Live → XSTS → Minecraft Services.</span><small>Configure MOVUS_MICROSOFT_CLIENT_ID dans Windows pour activer la connexion.</small></div><button className="primary" onClick={startMicrosoftLogin} disabled={authBusy}><LogIn size={16}/> {authBusy ? "Connexion…" : "Connecter"}</button></div>
         {deviceLogin && <div className="panel profile-form"><b>Autoriser Movus avec Microsoft</b><p className="hint">Ouvre le portail Microsoft, puis saisis ce code. Ne le partage avec personne.</p><a className="auth-link" href={deviceLogin.verification_uri} target="_blank" rel="noreferrer">{deviceLogin.verification_uri}</a><div className="device-code">{deviceLogin.user_code}</div><button className="primary full" disabled={authBusy} onClick={finishMicrosoftLogin}>J'ai autorisé Movus</button></div>}
