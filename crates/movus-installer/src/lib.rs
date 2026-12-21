@@ -20,13 +20,15 @@ pub struct VersionSummary {
 #[derive(Debug, Deserialize)]
 struct VersionManifest { versions: Vec<VersionSummary> }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 struct VersionMetadata {
     id: String,
     downloads: Option<Downloads>,
     libraries: Option<Vec<Library>>,
+    #[serde(rename = "assetIndex")]
     asset_index: Option<AssetIndex>,
     assets: Option<String>,
+    #[serde(rename = "mainClass")]
     main_class: Option<String>,
     #[serde(default)]
     arguments: Arguments,
@@ -36,25 +38,25 @@ struct VersionMetadata {
     java_version: Option<JavaVersion>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 struct Downloads { client: Option<Artifact> }
-#[derive(Debug, Deserialize, Clone)]
+#[derive(Debug, Deserialize, Serialize, Clone)]
 struct Artifact { url: String, sha1: Option<String>, size: Option<u64> }
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 struct Library { downloads: Option<LibraryDownloads>, rules: Option<Vec<Rule>> }
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 struct LibraryDownloads { artifact: Option<LibraryArtifact> }
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 struct LibraryArtifact { path: String, url: String, sha1: Option<String>, size: Option<u64> }
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 struct AssetIndex { id: String, url: String, sha1: Option<String> }
-#[derive(Debug, Deserialize, Default)]
+#[derive(Debug, Deserialize, Serialize, Default)]
 struct Arguments { jvm: Option<Vec<serde_json::Value>>, game: Option<Vec<serde_json::Value>> }
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 struct JavaVersion { #[serde(rename = "majorVersion")] major_version: u32 }
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 struct Rule { action: String, os: Option<RuleOs> }
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, Serialize)]
 struct RuleOs { name: Option<String>, arch: Option<String> }
 
 #[derive(Debug, Clone, Serialize)]
@@ -196,6 +198,7 @@ async fn download_checked(client: &reqwest::Client, url: &str, path: &Path, expe
     file.write_all(&bytes).await?;
     file.flush().await?;
     drop(file);
+    if path.exists() { fs::remove_file(path).await?; }
     fs::rename(temp, path).await?;
     Ok(())
 }
