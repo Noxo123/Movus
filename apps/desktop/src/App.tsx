@@ -37,6 +37,8 @@ export default function App() {
   const [installing, setInstalling] = useState(false);
   const [installMessage, setInstallMessage] = useState("");
   const [javaInfo, setJavaInfo] = useState<JavaInfo | null>(null);
+  const [requiredJavaMajor, setRequiredJavaMajor] = useState(21);
+  const [installingJava, setInstallingJava] = useState(false);
   const [deviceLogin, setDeviceLogin] = useState<DeviceLogin | null>(null);
   const [authBusy, setAuthBusy] = useState(false);
   const [authMessage, setAuthMessage] = useState("");
@@ -73,9 +75,19 @@ export default function App() {
     try {
       const result = await invoke<InstallResult>("install_minecraft_version", { versionId: selectedVersion });
       setInstallMessage("Installation " + result.version_id + " terminée : client, " + result.libraries_downloaded + " bibliothèques et " + result.assets_downloaded + " assets vérifiés.");
+      if (result.java_major) setRequiredJavaMajor(result.java_major);
       setInstalledVersions(old => old.includes(result.version_id) ? old : [...old, result.version_id]);
     } catch (e) { setInstallMessage("Échec : " + String(e)); }
     finally { setInstalling(false); }
+  }
+  async function installJava() {
+    setInstallingJava(true);
+    try {
+      const result = await invoke<JavaInfo>("install_java_runtime", { major: requiredJavaMajor });
+      setJavaInfo(result);
+      setInstallMessage("Java " + requiredJavaMajor + " installé dans Movus.");
+    } catch (e) { setInstallMessage("Installation Java impossible : " + String(e)); }
+    finally { setInstallingJava(false); }
   }
   async function launchSelectedVersion() {
     if (!activeProfile || !selectedVersion || !installedVersions.includes(selectedVersion)) return;
@@ -165,7 +177,7 @@ export default function App() {
 </select>
 <div className="info-row"><Download size={18}/><div><b>{versions.length ? versions.length + " versions Mojang disponibles" : "Chargement du manifeste Mojang…"}</b><span>Catalogue officiel actualisé. <button className="text-button" onClick={refreshVersions} disabled={versionsLoading}>{versionsLoading ? "Actualisation…" : "Actualiser"}</button></span></div></div><div className="info-row"><ShieldCheck size={18}/><div><b>Fichiers officiels uniquement</b><span>Les bibliothèques et assets seront récupérés depuis les manifestes Mojang.</span></div></div><button className="primary full" disabled={!selectedVersion || installing} onClick={installSelectedVersion}><Download size={17}/> {installing ? "Installation en cours…" : "Installer " + (selectedVersion || "Minecraft")}</button>
 {installMessage && <div className="notice"><AlertCircle size={17}/><span>{installMessage}</span></div>}
-</div><div className="panel secondary-panel"><b>Java détecté</b><div className="info-row"><Monitor size={18}/><div><b>{javaInfo ? "Java " + (javaInfo.major ?? "?") + " détecté" : "Java non détecté"}</b><span>{javaInfo?.executable ?? "Le runtime Java automatique reste à intégrer."}</span></div></div><b>Fonctionnalités restantes</b><div className="check-list"><span><CheckCircle2/> Profils Release et Snapshot</span><span><CheckCircle2/> Fabric, Forge, NeoForge et Quilt</span><span><CheckCircle2/> Réparation et vérification des fichiers</span><span><CheckCircle2/> Journaux et rapports de crash</span></div></div></div>}
+</div><div className="panel secondary-panel"><b>Java détecté</b><div className="info-row"><Monitor size={18}/><div><b>{javaInfo ? "Java " + (javaInfo.major ?? "?") + " détecté" : "Java non détecté"}</b><span>{javaInfo?.executable ?? "Aucun runtime Java Movus installé."}</span></div></div><button className="secondary full" onClick={installJava} disabled={installingJava}><Download size={16}/>{installingJava ? "Téléchargement de Java…" : "Installer Java " + requiredJavaMajor + " (Temurin)"}</button><b>Fonctionnalités restantes</b><div className="check-list"><span><CheckCircle2/> Profils Release et Snapshot</span><span><CheckCircle2/> Fabric, Forge, NeoForge et Quilt</span><span><CheckCircle2/> Réparation et vérification des fichiers</span><span><CheckCircle2/> Journaux et rapports de crash</span></div></div></div>}
       {page === "accounts" && <div className="content narrow"><div className="eyebrow muted">IDENTITÉ DU JOUEUR</div><h1 className="page-title">Comptes & profils</h1><p className="page-lead">Gère ton compte Microsoft officiel ou crée un profil local hors ligne.</p>
         <div className="account-choice"><div className="choice-icon official"><ShieldCheck/></div><div className="choice-copy"><b>Compte officiel Microsoft</b><span>Microsoft → Xbox Live → XSTS → Minecraft Services.</span><small>Configure MOVUS_MICROSOFT_CLIENT_ID dans Windows pour activer la connexion.</small></div><button className="primary" onClick={startMicrosoftLogin} disabled={authBusy}><LogIn size={16}/> {authBusy ? "Connexion…" : "Connecter"}</button></div>
         {deviceLogin && <div className="panel profile-form"><b>Autoriser Movus avec Microsoft</b><p className="hint">Ouvre le portail Microsoft, puis saisis ce code. Ne le partage avec personne.</p><a className="auth-link" href={deviceLogin.verification_uri} target="_blank" rel="noreferrer">{deviceLogin.verification_uri}</a><div className="device-code">{deviceLogin.user_code}</div><button className="primary full" disabled={authBusy} onClick={finishMicrosoftLogin}>J'ai autorisé Movus</button></div>}
