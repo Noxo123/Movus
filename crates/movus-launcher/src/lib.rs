@@ -222,3 +222,11 @@ fn find_java(root: &Path) -> Option<PathBuf> {
     }
     None
 }
+
+pub fn detect_java_in(root: &Path) -> Option<JavaInfo> {
+    let path = find_java(root)?;
+    let output = std::process::Command::new(&path).arg("-version").output().ok()?;
+    let text = String::from_utf8_lossy(&output.stderr);
+    let major = text.split('"').nth(1).and_then(|s| s.split('.').next()).and_then(|s| s.parse().ok());
+    Some(JavaInfo { executable: path.to_string_lossy().to_string(), major })
+}
