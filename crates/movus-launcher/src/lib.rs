@@ -89,14 +89,16 @@ pub async fn launch_client(
         .arg(format!("-Xmx{}G", memory_gb.max(2)))
         .arg(format!("-Djava.library.path={}", natives_dir.to_string_lossy()));
 
+    let mut has_classpath = false;
     if let Some(jvm) = metadata.pointer("/arguments/jvm").and_then(|v| v.as_array()) {
         for value in jvm {
             for arg in argument_values(value) {
-                if arg == "-cp" || arg == "-classpath" { command.arg(arg); continue; }
+                if arg == "-cp" || arg == "-classpath" { has_classpath = true; }
                 command.arg(substitute(&arg, &replacements));
             }
         }
     }
+    if !has_classpath { command.arg("-cp").arg(&cp); }
     command.arg(main_class);
 
     if let Some(game) = metadata.pointer("/arguments/game").and_then(|v| v.as_array()) {
